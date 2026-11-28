@@ -6,9 +6,19 @@
     <meta name="theme-color" content="#1457a6" />
     <meta name="description" content="Panel de control de asistencia de VIAL AGRO." />
     <title>VIAL AGRO | Control de asistencia</title>
+    <style>
+      body{margin:0;min-height:100vh;background:#f4f7fb;font-family:Arial,sans-serif;color:#23415f}
+      #startup-message{min-height:100vh;display:grid;place-content:center;text-align:center;padding:24px;box-sizing:border-box}
+      #startup-message p{color:#647990;font-size:14px;line-height:1.5;max-width:340px}
+      #startup-message strong{font-size:21px;color:#174e8c}
+    </style>
+    <script>
+      window.addEventListener("error",function(){var r=document.getElementById("root");if(r)r.innerHTML='<div id="startup-message"><strong>VIAL AGRO</strong><p>No se pudo iniciar la aplicación. Revisá tu conexión y volvé a cargar la página.</p></div>';});
+      window.addEventListener("unhandledrejection",function(){var r=document.getElementById("root");if(r)r.innerHTML='<div id="startup-message"><strong>VIAL AGRO</strong><p>Hubo un problema al iniciar el sistema. Volvé a cargar la página.</p></div>';});
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="startup-message"><strong>VIAL AGRO</strong><p>Cargando el sistema de asistencia…</p></div></div>
     <script type="module" src="./src/main.jsx"></script>
   </body>
 </html>
