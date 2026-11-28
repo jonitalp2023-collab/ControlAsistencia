@@ -2,21 +2,44 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./fichaje.css";
 
+const SUPABASE_URL = "https://psyxqjtufcokpolsfkps.supabase.co";
+const SUPABASE_KEY = "sb_publishable_wXT97nh-FwYupFzAa5BLIA__LdzFEMs";
+const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model";
+let faceApiPromise;
+
+function loadFaceApi() {
+  if (window.faceapi) return Promise.resolve(window.faceapi);
+  if (!faceApiPromise) {
+    faceApiPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js";
+      script.async = true;
+      script.onload = () => window.faceapi ? resolve(window.faceapi) : reject(new Error("No se pudo iniciar el reconocimiento facial."));
+      script.onerror = () => { faceApiPromise = null; reject(new Error("No se pudo descargar el motor facial. Revisá la conexión a internet.")); };
+      document.head.appendChild(script);
+    });
+  }
+  return faceApiPromise;
+}
+
 function FichajeApp() {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const busyRef = useRef(false);
   const [time, setTime] = useState(new Date());
   const [camera, setCamera] = useState(false);
   const [cameraError, setCameraError] = useState("");
+  const [faceApi, setFaceApi] = useState(null);
+  const [modelsReady, setModelsReady] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState({ type: "", text: "" });
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installed, setInstalled] = useState(false);
 
   async function openCamera() {
     setCameraError("");
     try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("Este navegador no permite abrir la cámara. Abrí la página desde HTTPS.");
-      }
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no permite abrir la cámara. Abrí la página desde HTTPS.");
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 720 } }
@@ -40,19 +63,26 @@ function FichajeApp() {
   }
 
   useEffect(() => {
+    let alive = true;
     const tick = window.setInterval(() => setTime(new Date()), 1000);
-    const beforeInstall = (event) => {
-      event.preventDefault();
-      setInstallPrompt(event);
-    };
+    const beforeInstall = (event) => { event.preventDefault(); setInstallPrompt(event); };
     const installedEvent = () => { setInstalled(true); setInstallPrompt(null); };
     window.addEventListener("beforeinstallprompt", beforeInstall);
     window.addEventListener("appinstalled", installedEvent);
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    }
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
     openCamera();
+    loadFaceApi().then(async (api) => {
+      await Promise.all([
+        api.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+        api.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+        api.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+      ]);
+      if (alive) { setFaceApi(api); setModelsReady(true); }
+    }).catch((error) => {
+      if (alive) setMessage({ type: "error", text: error.message || "No se pudo preparar el reconocimiento facial." });
+    });
     return () => {
+      alive = false;
       window.clearInterval(tick);
       window.removeEventListener("beforeinstallprompt", beforeInstall);
       window.removeEventListener("appinstalled", installedEvent);
@@ -66,6 +96,37 @@ function FichajeApp() {
     setInstallPrompt(null);
   }
 
+  async function record(kind) {
+    if (busyRef.current || !camera || !modelsReady || !faceApi || !videoRef.current) return;
+    busyRef.current = true;
+    setWorking(true);
+    setMessage({ type: "info", text: "Verificando el rostro. Mirá de frente a la cámara…" });
+    try {
+      const detections = await faceApi
+        .detectAllFaces(videoRef.current, new faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.55 }))
+        .withFaceLandmarks()
+        .withFaceDescriptors();
+      if (detections.length === 0) throw new Error("No detectamos un rostro. Acercate un poco y probá otra vez.");
+      if (detections.length !== 1) throw new Error("Debe aparecer una sola persona frente a la cámara.");
+      const response = await fetch(SUPABASE_URL + "/functions/v1/kiosk-face-attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
+        body: JSON.stringify({ descriptor: Array.from(detections[0].descriptor), event_kind: kind })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.error) throw new Error(result.error || "No se pudo registrar el fichaje.");
+      const data = result.data;
+      const label = kind === "entry" ? "ENTRADA" : "SALIDA";
+      const formatted = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(data.occurred_at));
+      setMessage({ type: "success", text: "¡Fichaje registrado! " + data.employee_name + " · " + label + " · " + formatted });
+    } catch (error) {
+      setMessage({ type: "error", text: error.message || "No se pudo completar el fichaje." });
+    } finally {
+      busyRef.current = false;
+      setWorking(false);
+    }
+  }
+
   return <main className="kiosk-page">
     <header className="kiosk-header">
       <div className="kiosk-brand"><div className="kiosk-logo">VA</div><div><b>VIAL AGRO</b><span>CONTROL DE ASISTENCIA</span></div></div>
@@ -75,7 +136,7 @@ function FichajeApp() {
     <section className="kiosk-main">
       <div className="kiosk-eyebrow">FICHAJE DEL PERSONAL</div>
       <h1>Control de asistencia</h1>
-      <p className="kiosk-subtitle">Acercate a la cámara para identificarte.</p>
+      <p className="kiosk-subtitle">Ubicate frente a la cámara y elegí el tipo de fichaje.</p>
       <div className="kiosk-clock">{new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(time)}</div>
       <div className="kiosk-date">{new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(time)}</div>
       <div className="kiosk-camera">
@@ -84,7 +145,13 @@ function FichajeApp() {
       </div>
       {cameraError && <p className="kiosk-error" role="alert">{cameraError}</p>}
       {!camera ? <button className="camera-button" onClick={openCamera}>Activar cámara</button> : <button className="camera-button secondary-camera" onClick={closeCamera}>Cerrar cámara</button>}
-      <div className="kiosk-notice"><span>ⓘ</span><p>La pantalla de fichaje ya abre sin códigos ni inicio de sesión. Falta conectar el reconocimiento de rostros registrados y el guardado automático de entradas y salidas para habilitar el fichaje real.</p></div>
+      <div className="kiosk-actions">
+        <button className="attendance-button entry-button" disabled={!camera || !modelsReady || working} onClick={() => record("entry")}>{working ? "Verificando…" : "ENTRADA"}</button>
+        <button className="attendance-button exit-button" disabled={!camera || !modelsReady || working} onClick={() => record("exit")}>{working ? "Verificando…" : "SALIDA"}</button>
+      </div>
+      {!modelsReady && <p className="kiosk-model-status">Preparando reconocimiento facial…</p>}
+      {message.text && <div className={"kiosk-result " + message.type} role="status">{message.text}</div>}
+      <div className="kiosk-notice"><span>ⓘ</span><p>El rostro se compara con las plantillas cifradas registradas por Administración. Cada empleado puede registrar una entrada y una salida por turno asignado. La validación anti-fotografía todavía requiere una etapa adicional.</p></div>
     </section>
     <footer className="kiosk-footer">VIAL AGRO · Sistema de asistencia</footer>
   </main>;
