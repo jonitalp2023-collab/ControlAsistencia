@@ -24,6 +24,7 @@ export default function FaceEnrollment({ employees, onNotice }) {
   const streamRef = useRef(null);
   const samplesRef = useRef([]);
   const [employeeId, setEmployeeId] = useState("");
+  const [mode, setMode] = useState("new");
   const [consent, setConsent] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [working, setWorking] = useState(false);
@@ -139,13 +140,14 @@ export default function FaceEnrollment({ employees, onNotice }) {
   return (
     <section className="panel-card face-enrollment">
       <div className="panel-heading">
-        <div><h3>Enrolar rostro de empleado</h3><p className="muted">El registro lo realiza un administrador desde el dispositivo de la empresa.</p></div>
+        <div><h3>{mode === "replace" ? "Modificar enrolamiento facial" : "Enrolar rostro de empleado"}</h3><p className="muted">{mode === "replace" ? "Se reemplazará el rostro anterior solo cuando la nueva captura se guarde correctamente." : "El registro lo realiza un administrador desde el dispositivo de la empresa."}</p></div>
       </div>
       <div className="face-instructions">
         <div className="face-step"><b>1</b><span>Seleccioná al empleado activo.</span></div>
         <div className="face-step"><b>2</b><span>Confirmá que el empleado fue informado y dio su consentimiento.</span></div>
         <div className="face-step"><b>3</b><span>El empleado mira a la cámara para tomar tres muestras.</span></div>
       </div>
+      <div className="face-actions"><button type="button" className={mode === "new" ? "primary" : "secondary"} disabled={cameraOn || working} onClick={() => setMode("new")}>Agregar enrolamiento</button><button type="button" className={mode === "replace" ? "primary" : "secondary"} disabled={cameraOn || working} onClick={() => setMode("replace")}>Modificar enrolamiento</button></div>
       <label className="face-label" htmlFor="face-employee">Empleado</label>
       <select id="face-employee" disabled={cameraOn || working} value={employeeId} onChange={(e) => { setEmployeeId(e.target.value); setConsent(false); setError(""); }}>
         <option value="">Seleccionar empleado…</option>
