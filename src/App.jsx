@@ -8,7 +8,6 @@ const sections = [
   ["facial", "Registro facial", "◎"],
   ["turnos", "Turnos y horarios", "◷"],
   ["asistencia", "Asistencia", "▤"],
-  ["dispositivos", "Dispositivos", "▣"],
   ["informes", "Informes", "▥"],
   ["administradores", "Administradores", "♧"]
 ];
@@ -26,9 +25,6 @@ export default function App() {
   const [form, setForm] = useState(emptyEmployeeForm);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
-  const [pairingCode, setPairingCode] = useState("");
-  const [pairingExpiry, setPairingExpiry] = useState("");
-  const [pairingBusy, setPairingBusy] = useState(false);
   const [shifts, setShifts] = useState([]);
   const [showNewShift, setShowNewShift] = useState(false);
   const [shiftForm, setShiftForm] = useState({ name: "", start_time: "08:00", end_time: "17:00", break_minutes: 60, crosses_midnight: false });
@@ -67,23 +63,6 @@ export default function App() {
     setBusy(false);
     if (authError) setError("Usuario o contraseña incorrectos.");
     else setPassword("");
-  }
-
-  async function createPairingCode() {
-    setPairingBusy(true);
-    setError("");
-    setPairingCode("");
-    try {
-      const { data, error } = await supabase.functions.invoke("kiosk-admin-api", { body: { action: "pairing.create" } });
-      if (error) throw new Error(data?.error || error.message);
-      if (data?.error) throw new Error(data.error);
-      setPairingCode(data.data.code);
-      setPairingExpiry(data.data.expires_at);
-    } catch (e) {
-      setError(e.message || "No se pudo generar el código.");
-    } finally {
-      setPairingBusy(false);
-    }
   }
 
   async function logout() {
@@ -157,22 +136,7 @@ export default function App() {
           </>}
           {section === "empleados" && <section className="panel-card"><div className="panel-heading"><div><h3>Empleados</h3><p className="muted">Listado del personal registrado.</p></div><button className="primary" onClick={() => setShowNew(true)}>＋ Nuevo empleado</button></div><div className="table-wrap"><table><thead><tr><th>Legajo</th><th>Apellido y nombre</th><th>DNI</th><th>Sector</th><th>Categoría</th><th>Estado</th><th>Ingreso</th></tr></thead><tbody>{employees.map((emp) => <tr key={emp.id}><td>{emp.employee_code}</td><td><strong>{emp.last_name}, {emp.first_name}</strong></td><td>{emp.document_number || "—"}</td><td>{emp.sector || "—"}</td><td>{emp.category || "—"}</td><td><span className={emp.status === "active" ? "status active" : "status inactive"}>{emp.status === "active" ? "Activo" : "Inactivo"}</span></td><td>{emp.hired_on || "—"}</td></tr>)}{employees.length === 0 && <tr><td colSpan="7" className="empty">Todavía no hay empleados cargados.</td></tr>}</tbody></table></div></section>}
           {section === "turnos" && <section className="panel-card"><div className="panel-heading"><div><h3>Turnos y horarios</h3><p className="muted">Plantillas de horarios para asignar a los empleados.</p></div><button className="primary" onClick={() => setShowNewShift(true)}>＋ Crear turno</button></div><div className="table-wrap"><table><thead><tr><th>Nombre</th><th>Entrada</th><th>Salida</th><th>Descanso</th><th>Jornada</th></tr></thead><tbody>{shifts.map((shift) => <tr key={shift.id}><td><strong>{shift.name}</strong></td><td>{String(shift.start_time).slice(0,5)}</td><td>{String(shift.end_time).slice(0,5)}</td><td>{shift.break_minutes || 0} min</td><td>{shift.crosses_midnight ? "Cruza medianoche" : "Mismo día"}</td></tr>)}{shifts.length === 0 && <tr><td colSpan="5" className="empty">Todavía no hay turnos creados.</td></tr>}</tbody></table></div></section>}
-          {section === "dispositivos" && <section className="panel-card">
-            <div className="panel-heading"><div><h3>Vincular tablet o celular de fichaje</h3><p className="muted">Generá un código privado para activar el dispositivo de la empresa.</p></div></div>
-            <div className="face-instructions">
-              <div className="face-step"><b>1</b><span>Generá un código desde este panel.</span></div>
-              <div className="face-step"><b>2</b><span>En la tablet, abrí la aplicación VIAL AGRO – Fichaje e ingresá el código.</span></div>
-              <div className="face-step"><b>3</b><span>El código se usa una sola vez y vence a los 10 minutos.</span></div>
-            </div>
-            <button className="primary" onClick={createDevicePairing} disabled={pairingBusy}>{pairingBusy ? "Generando código…" : "Generar código de activación"}</button>
-            {pairingCode && <div className="panel-card" style={{marginTop:18,background:"#f2f7fd",textAlign:"center"}}>
-              <p className="eyebrow">CÓDIGO DE UN SOLO USO</p>
-              <div style={{fontSize:28,fontWeight:800,letterSpacing:4,color:"#174e8c",padding:"12px 0"}}>{pairingCode}</div>
-              <p className="muted">Vence a las {new Date(pairingExpiry).toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"})}. No compartas este código con otras personas.</p>
-            </div>}
-          </section>}
           {section === "facial" && <FaceEnrollment employees={employees} onNotice={setNotice} />}
-          {section === "dispositivos" && <section className="panel-card"><div className="panel-heading"><div><h3>Dispositivos de fichaje</h3><p className="muted">Vinculá la tablet o el celular de la empresa con un código privado de un solo uso.</p></div></div><div className="device-admin-box"><div className="device-admin-icon">▣</div><h4>Activar un dispositivo</h4><p>Generá un código de 12 caracteres. Tiene una validez de 10 minutos y solo puede utilizarse una vez.</p><button className="primary" onClick={createPairingCode} disabled={pairingBusy}>{pairingBusy ? "Generando…" : "＋ Generar código de activación"}</button>{pairingCode && <div className="pairing-code-result"><small>CÓDIGO DE ACTIVACIÓN</small><strong>{pairingCode}</strong><span>Vence: {new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" }).format(new Date(pairingExpiry))}</span><p>Ingresá este código en la aplicación independiente de fichaje. No lo compartas con los empleados.</p></div>}</div></section>}
           {section !== "inicio" && section !== "empleados" && section !== "turnos" && section !== "facial" && section !== "dispositivos" && section !== "dispositivos" && <section className="panel-card coming-soon"><div className="coming-icon">✦</div><h3>{sections.find((s) => s[0] === section)?.[1]}</h3><p className="muted">Este módulo está previsto en el sistema y lo vamos a implementar en la siguiente etapa.</p><span className="status pending">En preparación</span></section>}
         </div>
       </main>
