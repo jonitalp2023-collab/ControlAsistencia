@@ -26,6 +26,9 @@ function FichajeApp() {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const busyRef = useRef(false);
+  const scanBusyRef = useRef(false);
+  const faceDescriptorRef = useRef(null);
+  const [faceDetected, setFaceDetected] = useState(false);
   const [time, setTime] = useState(new Date());
   const [camera, setCamera] = useState(false);
   const [cameraError, setCameraError] = useState("");
@@ -42,7 +45,7 @@ function FichajeApp() {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no permite abrir la cámara. Abrí la página desde HTTPS.");
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 720 } }
+        video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 }, aspectRatio: { ideal: 0.75 } }
       });
       streamRef.current = stream;
       if (videoRef.current) {
@@ -53,13 +56,6 @@ function FichajeApp() {
     } catch (error) {
       setCameraError(error.message || "No se pudo abrir la cámara. Revisá los permisos del navegador.");
     }
-  }
-
-  function closeCamera() {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-    setCamera(false);
   }
 
   useEffect(() => {
@@ -90,6 +86,24 @@ function FichajeApp() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!camera || !modelsReady || !faceApi || !videoRef.current) return;
+    let active = true;
+    const scan = async () => {
+      if (!active || scanBusyRef.current || busyRef.current || !videoRef.current || videoRef.current.readyState < 2) return;
+      scanBusyRef.current = true;
+      try {
+        const faces = await faceApi.detectAllFaces(videoRef.current, new faceApi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptors();
+        if (!active) return;
+        if (faces.length === 1) { faceDescriptorRef.current = { descriptor: Array.from(faces[0].descriptor), at: Date.now() }; setFaceDetected(true); }
+        else { faceDescriptorRef.current = null; setFaceDetected(false); }
+      } catch { faceDescriptorRef.current = null; setFaceDetected(false); }
+      finally { scanBusyRef.current = false; }
+    };
+    const timer = window.setInterval(scan, 450);
+    scan();
+    return () => { active = false; window.clearInterval(timer); };
+  }, [camera, modelsReady, faceApi]);
   function speakStatus(text) {
     if (!("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
@@ -112,16 +126,18 @@ function FichajeApp() {
     setWorking(true);
     setMessage({ type: "info", text: "Verificando el rostro. Mirá de frente a la cámara…" });
     try {
-      const detections = await faceApi
-        .detectAllFaces(videoRef.current, new faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.55 }))
-        .withFaceLandmarks()
-        .withFaceDescriptors();
-      if (detections.length === 0) throw new Error("No detectamos un rostro. Acercate un poco y probá otra vez.");
-      if (detections.length !== 1) throw new Error("Debe aparecer una sola persona frente a la cámara.");
+      let descriptor = faceDescriptorRef.current;
+      if (!descriptor || Date.now() - descriptor.at > 2000) {
+        const detections = await faceApi.detectAllFaces(videoRef.current, new faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.55 })).withFaceLandmarks().withFaceDescriptors();
+        if (detections.length === 0) throw new Error("No detectamos un rostro. Acercate un poco y probá otra vez.");
+        if (detections.length !== 1) throw new Error("Debe aparecer una sola persona frente a la cámara.");
+        descriptor = { descriptor: Array.from(detections[0].descriptor), at: Date.now() };
+      }
+      if (!descriptor || Date.now() - descriptor.at > 2500) throw new Error("No detectamos un rostro. Mirá de frente e intentá de nuevo.");
       const response = await fetch(SUPABASE_URL + "/functions/v1/kiosk-face-attendance", {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
-        body: JSON.stringify({ descriptor: Array.from(detections[0].descriptor), event_kind: kind })
+        body: JSON.stringify({ descriptor: descriptor.descriptor, event_kind: kind })
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.error) throw new Error(result.error || "No se pudo registrar el fichaje.");
@@ -156,10 +172,10 @@ function FichajeApp() {
       <div className="kiosk-date">{new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(time)}</div>
       <div className="kiosk-camera">
         <video ref={videoRef} autoPlay muted playsInline className={camera ? "kiosk-video visible" : "kiosk-video"} />
-        {!camera && <div className="kiosk-camera-placeholder"><div className="face-frame"><span>◎</span></div><b>Cámara lista para iniciar</b><small>Permití el acceso a la cámara para continuar.</small></div>}
+        {!camera && <div className="kiosk-camera-placeholder"><div className="face-frame"><span>◎</span></div><b>Iniciando cámara…</b><small>Permití el acceso a la cámara cuando el navegador lo solicite.</small></div>}
       </div>
       {cameraError && <p className="kiosk-error" role="alert">{cameraError}</p>}
-      {!camera ? <button className="camera-button" onClick={openCamera}>Activar cámara</button> : <button className="camera-button secondary-camera" onClick={closeCamera}>Cerrar cámara</button>}
+      <div className={"face-status " + (faceDetected ? "face-found" : "face-waiting")}><span className="face-status-dot" />{!camera ? "Esperando cámara" : !modelsReady ? "Preparando reconocimiento…" : faceDetected ? "Rostro detectado · listo para fichar" : "Buscando rostro…"}</div>
       <div className="kiosk-actions">
         <button className="attendance-button entry-button" disabled={!camera || !modelsReady || working} onClick={() => record("entry")}>{working ? "Verificando…" : "ENTRADA"}</button>
         <button className="attendance-button exit-button" disabled={!camera || !modelsReady || working} onClick={() => record("exit")}>{working ? "Verificando…" : "SALIDA"}</button>
