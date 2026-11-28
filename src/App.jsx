@@ -6,7 +6,6 @@ const sections = [
   ["inicio", "Inicio", "⌂"],
   ["empleados", "Empleados", "♙"],
   ["facial", "Registro facial", "◎"],
-  ["dispositivos", "Dispositivos", "▣"],
   ["turnos", "Turnos y horarios", "◷"],
   ["asistencia", "Asistencia", "▤"],
   ["dispositivos", "Dispositivos", "▣"],
@@ -33,9 +32,6 @@ export default function App() {
   const [shifts, setShifts] = useState([]);
   const [showNewShift, setShowNewShift] = useState(false);
   const [shiftForm, setShiftForm] = useState({ name: "", start_time: "08:00", end_time: "17:00", break_minutes: 60, crosses_midnight: false });
-  const [pairingCode, setPairingCode] = useState("");
-  const [pairingExpiry, setPairingExpiry] = useState("");
-  const [pairingBusy, setPairingBusy] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -49,21 +45,6 @@ export default function App() {
   async function loadEmployees() {
     const result = await adminRequest("employees.list");
     setEmployees(result.data || []);
-  }
-
-  async function createDevicePairing() {
-    setPairingBusy(true);
-    setPairingCode("");
-    setError("");
-    try {
-      const result = await adminRequest("devices.pairing.create");
-      setPairingCode(result.data.code);
-      setPairingExpiry(result.data.expires_at);
-    } catch (e) {
-      setError(e.message || "No se pudo generar el código.");
-    } finally {
-      setPairingBusy(false);
-    }
   }
 
   useEffect(() => {
