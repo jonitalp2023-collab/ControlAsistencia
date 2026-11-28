@@ -12,7 +12,7 @@ function loadFaceApi() {
       script.src = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js";
       script.async = true;
       script.onload = () => window.faceapi ? resolve(window.faceapi) : reject(new Error("No se pudo iniciar el motor facial."));
-      script.onerror = () => reject(new Error("No se pudo descargar el motor de reconocimiento facial. Revisá la conexión a internet."));
+      script.onerror = () => { faceApiPromise = null; reject(new Error("No se pudo descargar el motor de reconocimiento facial. Revisá la conexión a internet.")); };
       document.head.appendChild(script);
     });
   }
@@ -147,7 +147,7 @@ export default function FaceEnrollment({ employees, onNotice }) {
         <div className="face-step"><b>3</b><span>El empleado mira a la cámara para tomar tres muestras.</span></div>
       </div>
       <label className="face-label" htmlFor="face-employee">Empleado</label>
-      <select id="face-employee" value={employeeId} onChange={(e) => { setEmployeeId(e.target.value); setConsent(false); setError(""); }}>
+      <select id="face-employee" disabled={cameraOn || working} value={employeeId} onChange={(e) => { setEmployeeId(e.target.value); setConsent(false); setError(""); }}>
         <option value="">Seleccionar empleado…</option>
         {activeEmployees.map((employee) => <option key={employee.id} value={employee.id}>{employee.last_name}, {employee.first_name} — Legajo {employee.employee_code}</option>)}
       </select>
