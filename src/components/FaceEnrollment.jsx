@@ -22,6 +22,7 @@ function loadFaceApi() {
 export default function FaceEnrollment({ employees, onNotice }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const samplesRef = useRef([]);
   const [employeeId, setEmployeeId] = useState("");
   const [consent, setConsent] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
@@ -95,8 +96,8 @@ export default function FaceEnrollment({ employees, onNotice }) {
       }
 
       const descriptor = Array.from(detections[0].descriptor);
-      const nextSamples = [...window.__vialFaceSamples || [], descriptor];
-      window.__vialFaceSamples = nextSamples;
+      const nextSamples = [...samplesRef.current, descriptor];
+      samplesRef.current = nextSamples;
       setSamples(nextSamples.length);
 
       if (nextSamples.length < 3) {
@@ -115,7 +116,7 @@ export default function FaceEnrollment({ employees, onNotice }) {
         descriptor: normalized,
         consent_confirmed: true
       });
-      window.__vialFaceSamples = [];
+      samplesRef.current = [];
       setSamples(0);
       stopCamera();
       setConsent(false);
@@ -129,7 +130,7 @@ export default function FaceEnrollment({ employees, onNotice }) {
   }
 
   function resetSamples() {
-    window.__vialFaceSamples = [];
+    samplesRef.current = [];
     setSamples(0);
     setStatus("Podés volver a capturar las tres muestras.");
     setError("");
@@ -152,7 +153,7 @@ export default function FaceEnrollment({ employees, onNotice }) {
       </select>
       <label className="face-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Confirmo que el empleado fue informado y prestó su consentimiento para el tratamiento de su plantilla biométrica.</label>
       <div className="face-camera">
-        {cameraOn ? <video ref={videoRef} autoPlay muted playsInline /> : <><video ref={videoRef} autoPlay muted playsInline className="face-video-hidden" /><div className="camera-placeholder"><span>◎</span><p>La cámara se activará al iniciar el enrolamiento.</p></div></>}
+        <><video ref={videoRef} autoPlay muted playsInline className={cameraOn ? "face-video-live" : "face-video-hidden"} />{!cameraOn && <div className="camera-placeholder"><span>◎</span><p>La cámara se activará al iniciar el enrolamiento.</p></div>}</>
       </div>
       {cameraOn && <div className="face-progress"><span>Muestras capturadas</span><strong>{samples}/3</strong><div><i style={{ width: `${(samples / 3) * 100}%` }} /></div></div>}
       <p className="face-status" role="status">{status}</p>
@@ -163,7 +164,7 @@ export default function FaceEnrollment({ employees, onNotice }) {
           : <>
               <button className="primary" disabled={working} onClick={captureSample}>{working ? "Procesando…" : samples === 2 ? "Capturar y guardar" : "Capturar rostro"}</button>
               <button className="secondary" disabled={working} onClick={resetSamples}>Reiniciar muestras</button>
-              <button className="secondary" disabled={working} onClick={() => { window.__vialFaceSamples = []; stopCamera(); setSamples(0); }}>Cerrar cámara</button>
+              <button className="secondary" disabled={working} onClick={() => { samplesRef.current = []; stopCamera(); setSamples(0); }}>Cerrar cámara</button>
             </>}
       </div>
       <p className="face-privacy">No se guarda la fotografía ni el video. Se genera una plantilla matemática del rostro y se cifra antes de almacenarla. La cámara requiere conexión segura (HTTPS) y permiso del dispositivo.</p>
