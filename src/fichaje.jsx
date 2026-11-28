@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./fichaje.css";
+import { supabase } from "./lib/supabase.js";
 
 function FichajeApp() {
   const videoRef = useRef(null);
