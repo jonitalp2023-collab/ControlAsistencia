@@ -1,0 +1,139 @@
+import { useEffect, useMemo, useState } from "react";
+import { adminRequest, supabase } from "./lib/supabase.js";
+
+const sections = [
+  ["inicio", "Inicio", "⌂"],
+  ["empleados", "Empleados", "♙"],
+  ["facial", "Registro facial", "◎"],
+  ["turnos", "Turnos y horarios", "◷"],
+  ["asistencia", "Asistencia", "▤"],
+  ["informes", "Informes", "▥"],
+  ["administradores", "Administradores", "♧"]
+];
+
+export default function App() {
+  const [session, setSession] = useState(null);
+  const [checking, setChecking] = useState(true);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [section, setSection] = useState("inicio");
+  const [employees, setEmployees] = useState([]);
+  const [showNew, setShowNew] = useState(false);
+  const [form, setForm] = useState({ employee_code: "", first_name: "", last_name: "", document_number: "", hired_on: "" });
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setChecking(false);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  async function loadEmployees() {
+    const result = await adminRequest("employees.list");
+    setEmployees(result.data || []);
+  }
+
+  useEffect(() => {
+    if (session) {
+      loadEmployees().catch((e) => {
+        setError(e.message);
+        supabase.auth.signOut();
+      });
+    }
+  }, [session]);
+
+  async function login(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const { error: authError } = await supabase.auth.signInWithPassword({
+      email: "admin@vialagro.invalid",
+      password
+    });
+    setBusy(false);
+    if (authError) setError("Usuario o contraseña incorrectos.");
+    else setPassword("");
+  }
+
+  async function logout() {
+    await supabase.auth.signOut();
+    setEmployees([]);
+    setSection("inicio");
+  }
+
+  async function createEmployee(e) {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await adminRequest("employees.create", form);
+      setForm({ employee_code: "", first_name: "", last_name: "", document_number: "", hired_on: "" });
+      setShowNew(false);
+      setNotice("Empleado creado correctamente.");
+      await loadEmployees();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const activeCount = useMemo(() => employees.filter((x) => x.status === "active").length, [employees]);
+
+  if (checking) return <div className="screen-center"><div className="loader" /><span>Preparando VIAL AGRO…</span></div>;
+
+  if (!session) return (
+    <main className="login-page">
+      <section className="login-card">
+        <div className="brand-mark">VA</div>
+        <p className="eyebrow">SISTEMA DE GESTIÓN</p>
+        <h1>VIAL AGRO</h1>
+        <p className="muted login-copy">Control de asistencia y personal</p>
+        <form onSubmit={login} className="login-form">
+          <label>Usuario</label>
+          <input value="Admin" readOnly aria-label="Usuario" />
+          <label>Contraseña</label>
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Ingresá tu contraseña" autoComplete="current-password" required />
+          {error && <p className="error">{error}</p>}
+          <button className="primary full" disabled={busy || !password}>{busy ? "Ingresando…" : "Iniciar sesión"}</button>
+        </form>
+        <p className="login-foot">Acceso exclusivo para personal autorizado</p>
+      </section>
+    </main>
+  );
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="side-brand"><div className="brand-small">VA</div><div><strong>VIAL AGRO</strong><small>Administración</small></div></div>
+        <div className="side-caption">MENÚ PRINCIPAL</div>
+        <nav>{sections.map(([id, label, icon]) => (
+          <button key={id} className={section === id ? "nav-item selected" : "nav-item"} onClick={() => { setSection(id); setNotice(""); }}>
+            <span className="nav-icon">{icon}</span><span>{label}</span>
+          </button>
+        ))}</nav>
+        <div className="sidebar-bottom"><span className="online-dot" /> Sistema conectado</div>
+      </aside>
+      <main className="main-area">
+        <header className="topbar"><div><span className="top-label">VIAL AGRO</span><h2>{sections.find((s) => s[0] === section)?.[1]}</h2></div><div className="account"><div className="avatar">A</div><div><strong>Admin</strong><small>Propietario</small></div><button className="logout" onClick={logout}>Salir</button></div></header>
+        <div className="content">
+          {error && <div className="alert error-box">{error}<button onClick={() => setError("")}>×</button></div>}
+          {notice && <div className="alert success-box">{notice}<button onClick={() => setNotice("")}>×</button></div>}
+          {section === "inicio" && <>
+            <div className="welcome"><div><p className="eyebrow">PANEL DE CONTROL</p><h1>Buen día, Admin</h1><p className="muted">Resumen general del sistema de asistencia.</p></div><div className="date-chip">{new Intl.DateTimeFormat("es-AR", { dateStyle: "long" }).format(new Date())}</div></div>
+            <div className="stats-grid"><article className="stat-card"><span className="stat-icon blue">♙</span><p>Empleados registrados</p><strong>{employees.length}</strong><small>Personal cargado</small></article><article className="stat-card"><span className="stat-icon green">✓</span><p>Empleados activos</p><strong>{activeCount}</strong><small>Con estado activo</small></article><article className="stat-card"><span className="stat-icon amber">◷</span><p>Fichajes de hoy</p><strong>—</strong><small>Panel de asistencia en preparación</small></article></div>
+            <section className="panel-card"><div className="panel-heading"><div><h3>Accesos rápidos</h3><p className="muted">Administrá la información de VIAL AGRO.</p></div></div><div className="quick-grid"><button onClick={() => setSection("empleados")}>＋ <span><b>Gestionar empleados</b><small>Altas y datos del personal</small></span></button><button onClick={() => setSection("turnos")}>◷ <span><b>Configurar turnos</b><small>Horarios y calendarios</small></span></button><button onClick={() => setSection("informes")}>▥ <span><b>Ver informes</b><small>Reportes de asistencia</small></span></button></div></section>
+          </>}
+          {section === "empleados" && <section className="panel-card"><div className="panel-heading"><div><h3>Empleados</h3><p className="muted">Listado del personal registrado.</p></div><button className="primary" onClick={() => setShowNew(true)}>＋ Nuevo empleado</button></div><div className="table-wrap"><table><thead><tr><th>Legajo</th><th>Apellido y nombre</th><th>DNI</th><th>Estado</th><th>Ingreso</th></tr></thead><tbody>{employees.map((emp) => <tr key={emp.id}><td>{emp.employee_code}</td><td><strong>{emp.last_name}, {emp.first_name}</strong></td><td>{emp.document_number || "—"}</td><td><span className={emp.status === "active" ? "status active" : "status inactive"}>{emp.status === "active" ? "Activo" : "Inactivo"}</span></td><td>{emp.hired_on || "—"}</td></tr>)}{employees.length === 0 && <tr><td colSpan="5" className="empty">Todavía no hay empleados cargados.</td></tr>}</tbody></table></div></section>}
+          {section !== "inicio" && section !== "empleados" && <section className="panel-card coming-soon"><div className="coming-icon">✦</div><h3>{sections.find((s) => s[0] === section)?.[1]}</h3><p className="muted">Este módulo está previsto en el sistema y lo vamos a implementar en la siguiente etapa.</p><span className="status pending">En preparación</span></section>}
+        </div>
+      </main>
+      {showNew && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowNew(false); }}><section className="modal"><div className="modal-head"><div><p className="eyebrow">PERSONAL</p><h3>Nuevo empleado</h3></div><button className="close" onClick={() => setShowNew(false)}>×</button></div><form onSubmit={createEmployee} className="employee-form"><label>Legajo *</label><input required value={form.employee_code} onChange={(e) => setForm({ ...form, employee_code: e.target.value })} /><label>Nombre *</label><input required value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} /><label>Apellido *</label><input required value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} /><label>DNI</label><input value={form.document_number} onChange={(e) => setForm({ ...form, document_number: e.target.value })} /><label>Fecha de ingreso</label><input type="date" value={form.hired_on} onChange={(e) => setForm({ ...form, hired_on: e.target.value })} /><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowNew(false)}>Cancelar</button><button className="primary" disabled={saving}>{saving ? "Guardando…" : "Guardar empleado"}</button></div></form></section></div>}
+    </div>
+  );
+}
