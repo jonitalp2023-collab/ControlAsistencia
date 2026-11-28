@@ -6,6 +6,7 @@ const sections = [
   ["inicio", "Inicio", "⌂"],
   ["empleados", "Empleados", "♙"],
   ["facial", "Registro facial", "◎"],
+  ["dispositivos", "Dispositivos", "▣"],
   ["turnos", "Turnos y horarios", "◷"],
   ["asistencia", "Asistencia", "▤"],
   ["dispositivos", "Dispositivos", "▣"],
@@ -32,6 +33,9 @@ export default function App() {
   const [shifts, setShifts] = useState([]);
   const [showNewShift, setShowNewShift] = useState(false);
   const [shiftForm, setShiftForm] = useState({ name: "", start_time: "08:00", end_time: "17:00", break_minutes: 60, crosses_midnight: false });
+  const [pairingCode, setPairingCode] = useState("");
+  const [pairingExpiry, setPairingExpiry] = useState("");
+  const [pairingBusy, setPairingBusy] = useState(false);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -82,6 +86,23 @@ export default function App() {
     setBusy(false);
     if (authError) setError("Usuario o contraseña incorrectos.");
     else setPassword("");
+  }
+
+  async function createPairingCode() {
+    setPairingBusy(true);
+    setError("");
+    setPairingCode("");
+    try {
+      const { data, error } = await supabase.functions.invoke("kiosk-admin-api", { body: { action: "pairing.create" } });
+      if (error) throw new Error(data?.error || error.message);
+      if (data?.error) throw new Error(data.error);
+      setPairingCode(data.data.code);
+      setPairingExpiry(data.data.expires_at);
+    } catch (e) {
+      setError(e.message || "No se pudo generar el código.");
+    } finally {
+      setPairingBusy(false);
+    }
   }
 
   async function logout() {
@@ -170,7 +191,8 @@ export default function App() {
             </div>}
           </section>}
           {section === "facial" && <FaceEnrollment employees={employees} onNotice={setNotice} />}
-          {section !== "inicio" && section !== "empleados" && section !== "turnos" && section !== "facial" && section !== "dispositivos" && <section className="panel-card coming-soon"><div className="coming-icon">✦</div><h3>{sections.find((s) => s[0] === section)?.[1]}</h3><p className="muted">Este módulo está previsto en el sistema y lo vamos a implementar en la siguiente etapa.</p><span className="status pending">En preparación</span></section>}
+          {section === "dispositivos" && <section className="panel-card"><div className="panel-heading"><div><h3>Dispositivos de fichaje</h3><p className="muted">Vinculá la tablet o el celular de la empresa con un código privado de un solo uso.</p></div></div><div className="device-admin-box"><div className="device-admin-icon">▣</div><h4>Activar un dispositivo</h4><p>Generá un código de 12 caracteres. Tiene una validez de 10 minutos y solo puede utilizarse una vez.</p><button className="primary" onClick={createPairingCode} disabled={pairingBusy}>{pairingBusy ? "Generando…" : "＋ Generar código de activación"}</button>{pairingCode && <div className="pairing-code-result"><small>CÓDIGO DE ACTIVACIÓN</small><strong>{pairingCode}</strong><span>Vence: {new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" }).format(new Date(pairingExpiry))}</span><p>Ingresá este código en la aplicación independiente de fichaje. No lo compartas con los empleados.</p></div>}</div></section>}
+          {section !== "inicio" && section !== "empleados" && section !== "turnos" && section !== "facial" && section !== "dispositivos" && section !== "dispositivos" && <section className="panel-card coming-soon"><div className="coming-icon">✦</div><h3>{sections.find((s) => s[0] === section)?.[1]}</h3><p className="muted">Este módulo está previsto en el sistema y lo vamos a implementar en la siguiente etapa.</p><span className="status pending">En preparación</span></section>}
         </div>
       </main>
       {showNewShift && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowNewShift(false); }}><section className="modal"><div className="modal-head"><div><p className="eyebrow">HORARIOS</p><h3>Crear turno</h3></div><button className="close" onClick={() => setShowNewShift(false)}>×</button></div><form onSubmit={createShift} className="employee-form"><label>Nombre del turno *</label><input required value={shiftForm.name} onChange={(e) => setShiftForm({ ...shiftForm, name: e.target.value })} placeholder="Ej. Jornada mañana" /><label>Hora de entrada *</label><input type="time" required value={shiftForm.start_time} onChange={(e) => setShiftForm({ ...shiftForm, start_time: e.target.value })} /><label>Hora de salida *</label><input type="time" required value={shiftForm.end_time} onChange={(e) => setShiftForm({ ...shiftForm, end_time: e.target.value })} /><label>Descanso (minutos)</label><input type="number" min="0" value={shiftForm.break_minutes} onChange={(e) => setShiftForm({ ...shiftForm, break_minutes: e.target.value })} /><label className="check-label"><input type="checkbox" checked={shiftForm.crosses_midnight} onChange={(e) => setShiftForm({ ...shiftForm, crosses_midnight: e.target.checked })} /> El turno termina al día siguiente</label><div className="modal-actions"><button type="button" className="secondary" onClick={() => setShowNewShift(false)}>Cancelar</button><button className="primary" disabled={saving}>{saving ? "Guardando…" : "Guardar turno"}</button></div></form></section></div>}
