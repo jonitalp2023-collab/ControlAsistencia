@@ -43,6 +43,11 @@ export default function App() {
     setEmployees(result.data || []);
   }
 
+  async function loadShifts() {
+    const result = await adminRequest("shifts.list");
+    setShifts(result.data || []);
+  }
+
   useEffect(() => {
     if (session) {
       loadEmployees().catch((e) => {
@@ -51,6 +56,12 @@ export default function App() {
       });
     }
   }, [session]);
+
+  useEffect(() => {
+    if (session && section === "turnos") {
+      loadShifts().catch((e) => setError(e.message));
+    }
+  }, [session, section]);
 
   async function login(e) {
     e.preventDefault();
@@ -81,6 +92,29 @@ export default function App() {
       setShowNew(false);
       setNotice("Empleado creado correctamente.");
       await loadEmployees();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createShift(e) {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await adminRequest("shifts.create", {
+        name: shiftForm.name,
+        start_time: shiftForm.start_time,
+        end_time: shiftForm.end_time,
+        break_minutes: Number(shiftForm.break_minutes || 0),
+        crosses_midnight: shiftForm.crosses_midnight
+      });
+      setShiftForm({ name: "", start_time: "08:00", end_time: "17:00", break_minutes: 60, crosses_midnight: false });
+      setShowNewShift(false);
+      setNotice("Turno creado correctamente.");
+      await loadShifts();
     } catch (e) {
       setError(e.message);
     } finally {
