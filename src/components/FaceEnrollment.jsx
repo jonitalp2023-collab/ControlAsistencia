@@ -152,7 +152,7 @@ export default function FaceEnrollment({ employees, onNotice }) {
       </select>
       <label className="face-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Confirmo que el empleado fue informado y prestó su consentimiento para el tratamiento de su plantilla biométrica.</label>
       <div className="face-camera">
-        {cameraOn ? <video ref={videoRef} autoPlay muted playsInline /> : <div className="camera-placeholder"><span>◎</span><p>La cámara se activará al iniciar el enrolamiento.</p></div>}
+        {cameraOn ? <video ref={videoRef} autoPlay muted playsInline /> : <><video ref={videoRef} autoPlay muted playsInline className="face-video-hidden" /><div className="camera-placeholder"><span>◎</span><p>La cámara se activará al iniciar el enrolamiento.</p></div></>}
       </div>
       {cameraOn && <div className="face-progress"><span>Muestras capturadas</span><strong>{samples}/3</strong><div><i style={{ width: `${(samples / 3) * 100}%` }} /></div></div>}
       <p className="face-status" role="status">{status}</p>
