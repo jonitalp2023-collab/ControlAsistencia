@@ -93,14 +93,14 @@ function FichajeApp() {
       if (!active || scanBusyRef.current || busyRef.current || !videoRef.current || videoRef.current.readyState < 2) return;
       scanBusyRef.current = true;
       try {
-        const faces = await faceApi.detectAllFaces(videoRef.current, new faceApi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptors();
+        const faces = await faceApi.detectAllFaces(videoRef.current, new faceApi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptors();
         if (!active) return;
         if (faces.length === 1) { faceDescriptorRef.current = { descriptor: Array.from(faces[0].descriptor), at: Date.now() }; setFaceDetected(true); }
         else { faceDescriptorRef.current = null; setFaceDetected(false); }
       } catch { faceDescriptorRef.current = null; setFaceDetected(false); }
       finally { scanBusyRef.current = false; }
     };
-    const timer = window.setInterval(scan, 450);
+    const timer = window.setInterval(scan, 300);
     scan();
     return () => { active = false; window.clearInterval(timer); };
   }, [camera, modelsReady, faceApi]);
@@ -127,13 +127,13 @@ function FichajeApp() {
     setMessage({ type: "info", text: "Verificando el rostro. Mirá de frente a la cámara…" });
     try {
       let descriptor = faceDescriptorRef.current;
-      if (!descriptor || Date.now() - descriptor.at > 2000) {
-        const detections = await faceApi.detectAllFaces(videoRef.current, new faceApi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.55 })).withFaceLandmarks().withFaceDescriptors();
+      if (!descriptor || Date.now() - descriptor.at > 1200) {
+        const detections = await faceApi.detectAllFaces(videoRef.current, new faceApi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptors();
         if (detections.length === 0) throw new Error("No detectamos un rostro. Acercate un poco y probá otra vez.");
         if (detections.length !== 1) throw new Error("Debe aparecer una sola persona frente a la cámara.");
         descriptor = { descriptor: Array.from(detections[0].descriptor), at: Date.now() };
       }
-      if (!descriptor || Date.now() - descriptor.at > 2500) throw new Error("No detectamos un rostro. Mirá de frente e intentá de nuevo.");
+      if (!descriptor || Date.now() - descriptor.at > 1800) throw new Error("No detectamos un rostro. Mirá de frente e intentá de nuevo.");
       const response = await fetch(SUPABASE_URL + "/functions/v1/kiosk-face-attendance", {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
