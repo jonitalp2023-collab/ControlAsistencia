@@ -90,6 +90,16 @@ function FichajeApp() {
     };
   }, []);
 
+  function speakStatus(text) {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "es-AR";
+    utterance.rate = 0.92;
+    utterance.pitch = 1;
+    window.speechSynthesis.speak(utterance);
+  }
+
   async function installApp() {
     if (!installPrompt) return;
     await installPrompt.prompt();
@@ -118,9 +128,14 @@ function FichajeApp() {
       const data = result.data;
       const label = kind === "entry" ? "ENTRADA" : "SALIDA";
       const formatted = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(data.occurred_at));
-      setMessage({ type: "success", text: "¡Fichaje registrado! " + data.employee_name + " · " + label + " · " + formatted });
+      setMessage({ type: "success", text: data.employee_name + " · " + label + " · " + formatted });
+      speakStatus("Acceso correcto");
     } catch (error) {
-      setMessage({ type: "error", text: error.message || "No se pudo completar el fichaje." });
+      const detail = error.message || "";
+      const retry = /no detectamos|una sola persona|rostro.*(luz|frente|cámara)|intente|conexión|network|fetch/i.test(detail);
+      const spoken = retry ? "Intente de nuevo" : "Acceso denegado";
+      setMessage({ type: "error", text: detail || "No se pudo completar el fichaje." });
+      speakStatus(spoken);
     } finally {
       busyRef.current = false;
       setWorking(false);
@@ -150,7 +165,7 @@ function FichajeApp() {
         <button className="attendance-button exit-button" disabled={!camera || !modelsReady || working} onClick={() => record("exit")}>{working ? "Verificando…" : "SALIDA"}</button>
       </div>
       {!modelsReady && <p className="kiosk-model-status">Preparando reconocimiento facial…</p>}
-      {message.text && <div className={"kiosk-result " + message.type} role="status">{message.text}</div>}
+      {message.text && <div className="kiosk-sr-only" role="status" aria-live="polite">{message.text}</div>}
       <div className="kiosk-notice"><span>ⓘ</span><p>El rostro se compara con las plantillas cifradas registradas por Administración. Cada empleado puede registrar una entrada y una salida por turno asignado. La validación anti-fotografía todavía requiere una etapa adicional.</p></div>
     </section>
     <footer className="kiosk-footer">VIAL AGRO · Sistema de asistencia</footer>
