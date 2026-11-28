@@ -1,0 +1,16 @@
+{
+  "id": "/ControlAsistencia/fichaje.html",
+  "name": "VIAL AGRO - Fichaje",
+  "short_name": "VIAL Fichaje",
+  "description": "Aplicación independiente de fichaje de asistencia de VIAL AGRO.",
+  "start_url": "/ControlAsistencia/fichaje.html",
+  "scope": "/ControlAsistencia/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#edf5ff",
+  "theme_color": "#1457a6",
+  "icons": [
+    { "src": "/ControlAsistencia/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "/ControlAsistencia/icon-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
