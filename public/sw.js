@@ -1,4 +1,4 @@
-const CACHE_NAME = "vial-agro-fichaje-v1";
+const CACHE_NAME = "vial-agro-fichaje-v2";
 const APP_SHELL = [
   "/ControlAsistencia/fichaje.html",
   "/ControlAsistencia/fichaje.webmanifest",
