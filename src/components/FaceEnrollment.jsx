@@ -59,7 +59,7 @@ export default function FaceEnrollment({ employees, onNotice }) {
       setFaceApi(api);
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }
+        video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 960 }, aspectRatio: { ideal: 0.75 } }
       });
       streamRef.current = stream;
       if (videoRef.current) {
