@@ -80,7 +80,7 @@ export default function App() {
 
   useEffect(() => {
     if (session && section === "turnos") loadShifts().catch((e) => setError(e.message));
-    if (session && (section === "asistencia" || section === "informes")) loadAttendance().catch((e) => setError(e.message));
+    if (session && (section === "inicio" || section === "asistencia" || section === "informes")) loadAttendance().catch((e) => setError(e.message));
     if (session && section === "informes") loadAssignments().catch((e) => setError(e.message));
   }, [session, section]);
 
@@ -199,6 +199,28 @@ export default function App() {
   }
 
   const activeCount = useMemo(() => employees.filter((x) => x.status === "active").length, [employees]);
+
+  const liveAttendanceSummary = useMemo(() => {
+    const argentinaDate = (value) => new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Argentina/Buenos_Aires"
+    }).format(new Date(value));
+    const today = todayLocal();
+    const validEvents = attendanceEvents.filter((event) => event.is_valid);
+    const todayEvents = validEvents.filter((event) => argentinaDate(event.occurred_at) === today);
+    const latestByEmployee = new Map();
+    validEvents.forEach((event) => {
+      const previous = latestByEmployee.get(event.employee_id);
+      if (!previous || new Date(event.occurred_at) > new Date(previous.occurred_at)) {
+        latestByEmployee.set(event.employee_id, event);
+      }
+    });
+    return {
+      entries: todayEvents.filter((event) => event.event_kind === "entry").length,
+      exits: todayEvents.filter((event) => event.event_kind === "exit").length,
+      inside: employees.filter((employee) => employee.status === "active" &&
+        latestByEmployee.get(employee.id)?.event_kind === "entry").length
+    };
+  }, [employees, attendanceEvents]);
 
   const dailyReport = useMemo(() => {
     const active = employees.filter((employee) => employee.status === "active");
@@ -324,7 +346,7 @@ export default function App() {
           {notice && <div className="alert success-box">{notice}<button onClick={() => setNotice("")}>×</button></div>}
           {section === "inicio" && <>
             <div className="welcome"><div><p className="eyebrow">PANEL DE CONTROL</p><h1>Buen día, Admin</h1><p className="muted">Resumen general del sistema de asistencia.</p></div><div className="date-chip">{new Intl.DateTimeFormat("es-AR", { dateStyle: "long" }).format(new Date())}</div></div>
-            <div className="stats-grid"><article className="stat-card"><span className="stat-icon blue">♙</span><p>Empleados registrados</p><strong>{employees.length}</strong><small>Personal cargado</small></article><article className="stat-card"><span className="stat-icon green">✓</span><p>Empleados activos</p><strong>{activeCount}</strong><small>Con estado activo</small></article><article className="stat-card"><span className="stat-icon amber">◷</span><p>Fichajes de hoy</p><strong>—</strong><small>Panel de asistencia en preparación</small></article></div>
+            <div className="stats-grid"><article className="stat-card"><span className="stat-icon blue">♙</span><p>Empleados registrados</p><strong>{employees.length}</strong><small>Personal cargado</small></article><article className="stat-card"><span className="stat-icon green">✓</span><p>Empleados activos</p><strong>{activeCount}</strong><small>Con estado activo</small></article><article className="stat-card"><span className="stat-icon amber">↘</span><p>Entradas de hoy</p><strong>{liveAttendanceSummary.entries}</strong><small>Fichajes válidos</small></article><article className="stat-card"><span className="stat-icon blue">↗</span><p>Salidas de hoy</p><strong>{liveAttendanceSummary.exits}</strong><small>Fichajes válidos</small></article><article className="stat-card"><span className="stat-icon green">●</span><p>Dentro de la empresa</p><strong>{liveAttendanceSummary.inside}</strong><small>Último fichaje: entrada</small></article></div>
             <section className="panel-card"><div className="panel-heading"><div><h3>Accesos rápidos</h3><p className="muted">Administrá la información de VIAL AGRO.</p></div></div><div className="quick-grid"><button onClick={() => setSection("empleados")}>＋ <span><b>Gestionar empleados</b><small>Altas y datos del personal</small></span></button><button onClick={() => setSection("turnos")}>◷ <span><b>Configurar turnos</b><small>Horarios y calendarios</small></span></button><button onClick={() => setSection("informes")}>▥ <span><b>Ver informes</b><small>Reportes de asistencia</small></span></button></div></section>
           </>}
           {section === "empleados" && <section className="panel-card"><div className="panel-heading"><div><h3>Empleados</h3><p className="muted">Listado del personal registrado.</p></div><button className="primary" onClick={() => setShowNew(true)}>＋ Nuevo empleado</button></div><div className="table-wrap"><table><thead><tr><th>Legajo</th><th>Apellido y nombre</th><th>DNI</th><th>Sector</th><th>Categoría</th><th>Estado</th><th>Ingreso</th><th>Acción</th></tr></thead><tbody>{employees.map((emp) => <tr key={emp.id}><td>{emp.employee_code}</td><td><strong>{emp.last_name}, {emp.first_name}</strong></td><td>{emp.document_number || "—"}</td><td>{emp.sector || "—"}</td><td>{emp.category || "—"}</td><td><span className={emp.status === "active" ? "status active" : "status inactive"}>{emp.status === "active" ? "Activo" : "Inactivo"}</span></td><td>{emp.hired_on || "—"}</td><td>{emp.status === "active" ? <button className="danger-small" disabled={saving} onClick={() => setEmployeeToDeactivate(emp)}>Dar de baja</button> : <button className="secondary" disabled={saving} onClick={() => changeEmployeeStatus(emp, "active")}>Reactivar</button>}</td></tr>)}{employees.length === 0 && <tr><td colSpan="8" className="empty">Todavía no hay empleados cargados.</td></tr>}</tbody></table></div></section>}
