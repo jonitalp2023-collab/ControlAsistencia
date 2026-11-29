@@ -153,6 +153,19 @@ export default function App() {
     }
   }
 
+  async function invalidateAttendance() {
+    if (!eventToDelete || deleteReason.trim().length < 4) return;
+    setSaving(true);
+    try {
+      await adminRequest("attendance.invalidate", { id: eventToDelete.id, reason: deleteReason.trim() });
+      setEventToDelete(null);
+      setDeleteReason("");
+      setNotice("Fichaje anulado. El empleado ya puede volver a registrarlo.");
+      await loadAttendance();
+    } catch (e) { setError(e.message); }
+    finally { setSaving(false); }
+  }
+
   const activeCount = useMemo(() => employees.filter((x) => x.status === "active").length, [employees]);
 
   if (checking) return <div className="screen-center"><div className="loader" /><span>Preparando VIAL AGRO…</span></div>;
