@@ -140,18 +140,25 @@ function FichajeApp() {
         body: JSON.stringify({ descriptor: descriptor.descriptor, event_kind: kind })
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.error) throw new Error(result.error || "No se pudo registrar el fichaje.");
+      if (!response.ok || result.error) {
+        const failure = new Error(result.error || "No se pudo registrar el fichaje.");
+        failure.status = response.status;
+        throw failure;
+      }
       const data = result.data;
       const label = kind === "entry" ? "ENTRADA" : "SALIDA";
       const formatted = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(data.occurred_at));
-      setMessage({ type: "success", text: data.employee_name + " · " + label + " · " + formatted });
-      speakStatus("Acceso correcto");
+      setMessage({ type: "success", text: "Acceso correcto · " + label + " registrada · " + data.employee_name + " · " + formatted });
+      speakStatus("Acceso correcto. " + (kind === "entry" ? "Entrada" : "Salida") + " registrada.");
     } catch (error) {
       const detail = error.message || "";
       const retry = /no detectamos|una sola persona|rostro.*(luz|frente|cámara)|intente|conexión|network|fetch/i.test(detail);
-      const spoken = retry ? "Intente de nuevo" : "Acceso denegado";
-      setMessage({ type: "error", text: detail || "No se pudo completar el fichaje." });
-      speakStatus(spoken);
+      const duplicate = error.status === 409 || /duplicad|ya (existe|registr|realiz)|entrada.*registrad|salida.*registrad|already exists/i.test(detail);
+      const visible = duplicate
+        ? (detail || "Este fichaje ya está registrado para el turno. No hace falta repetirlo.")
+        : (detail || "No se pudo completar el fichaje.");
+      setMessage({ type: "error", text: visible });
+      speakStatus(duplicate ? "Este fichaje ya está registrado para el turno." : retry ? "No se pudo verificar el rostro. Intente de nuevo." : "No se pudo completar el fichaje.");
     } finally {
       busyRef.current = false;
       setWorking(false);
@@ -181,7 +188,7 @@ function FichajeApp() {
         <button className="attendance-button exit-button" disabled={!camera || !modelsReady || working} onClick={() => record("exit")}>{working ? "Verificando…" : "SALIDA"}</button>
       </div>
       {!modelsReady && <p className="kiosk-model-status">Preparando reconocimiento facial…</p>}
-      {message.text && <div className="kiosk-sr-only" role="status" aria-live="polite">{message.text}</div>}
+      {message.text && <><div className={"kiosk-result " + message.type} role="status" aria-live="polite">{message.text}</div><div className="kiosk-sr-only">{message.text}</div></>}
       <div className="kiosk-notice"><span>ⓘ</span><p>El rostro se compara con las plantillas cifradas registradas por Administración. Cada empleado puede registrar una entrada y una salida por turno asignado. La validación anti-fotografía todavía requiere una etapa adicional.</p></div>
     </section>
     <footer className="kiosk-footer">VIAL AGRO · Sistema de asistencia</footer>
