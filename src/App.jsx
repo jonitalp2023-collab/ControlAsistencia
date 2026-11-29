@@ -27,6 +27,9 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [shifts, setShifts] = useState([]);
   const [attendanceEvents, setAttendanceEvents] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [reportMode, setReportMode] = useState("week");
+  const [reportEmployeeId, setReportEmployeeId] = useState("all");
   const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
   const [reportDate, setReportDate] = useState(todayLocal());
   const [eventToDelete, setEventToDelete] = useState(null);
@@ -61,6 +64,11 @@ export default function App() {
     setAttendanceEvents(result.data || []);
   }
 
+  async function loadAssignments() {
+    const result = await adminRequest("assignments.list");
+    setAssignments(result.data || []);
+  }
+
   useEffect(() => {
     if (session) {
       loadEmployees().catch((e) => {
@@ -73,6 +81,7 @@ export default function App() {
   useEffect(() => {
     if (session && section === "turnos") loadShifts().catch((e) => setError(e.message));
     if (session && (section === "asistencia" || section === "informes")) loadAttendance().catch((e) => setError(e.message));
+    if (session && section === "informes") loadAssignments().catch((e) => setError(e.message));
   }, [session, section]);
 
   async function login(e) {
@@ -211,6 +220,68 @@ export default function App() {
     });
   }, [employees, attendanceEvents, reportDate]);
 
+  const reportRange = useMemo(() => {
+    const selected = new Date(reportDate + "T12:00:00");
+    const fmt = (d) => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+    if (reportMode === "month") {
+      const start = new Date(selected.getFullYear(), selected.getMonth(), 1, 12);
+      const end = new Date(selected.getFullYear(), selected.getMonth() + 1, 0, 12);
+      return { start: fmt(start), end: fmt(end), label: selected.toLocaleDateString("es-AR", { month: "long", year: "numeric" }) };
+    }
+    const day = (selected.getDay() + 6) % 7;
+    const start = new Date(selected); start.setDate(selected.getDate() - day);
+    const end = new Date(start); end.setDate(start.getDate() + 6);
+    return { start: fmt(start), end: fmt(end), label: fmt(start) + " al " + fmt(end) };
+  }, [reportDate, reportMode]);
+
+  const periodReport = useMemo(() => {
+    const active = employees.filter((employee) => employee.status === "active" &&
+      (reportEmployeeId === "all" || employee.id === reportEmployeeId));
+    const today = todayLocal();
+    return active.map((employee) => {
+      const days = assignments.filter((a) => a.employee_id === employee.id &&
+        a.shift_date >= reportRange.start && a.shift_date <= reportRange.end && !a.is_day_off);
+      let workedMinutes = 0, overtimeMinutes = 0, lateMinutes = 0, absences = 0, incomplete = 0, completed = 0;
+      days.forEach((assignment) => {
+        const shift = assignment.shift || assignment.shift_templates || {};
+        const startTime = assignment.assigned_start_time || shift.start_time;
+        const endTime = assignment.assigned_end_time || shift.end_time;
+        const crosses = assignment.assigned_crosses_midnight ?? shift.crosses_midnight ?? (endTime < startTime);
+        const breakMinutes = Number(shift.break_minutes || 0);
+        if (!startTime || !endTime) return;
+        const eventRows = attendanceEvents.filter((event) => event.employee_id === employee.id && event.is_valid &&
+          String(event.metadata?.shift_date || new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(event.occurred_at))) === assignment.shift_date)
+          .sort((a,b) => new Date(a.occurred_at) - new Date(b.occurred_at));
+        const entry = eventRows.find((event) => event.event_kind === "entry");
+        const exits = eventRows.filter((event) => event.event_kind === "exit");
+        const exit = exits.length ? exits[exits.length - 1] : null;
+        if (!entry) { if (assignment.shift_date <= today) absences++; return; }
+        const scheduledStart = new Date(assignment.shift_date + "T" + startTime);
+        const scheduledEnd = new Date(assignment.shift_date + "T" + endTime);
+        if (crosses) scheduledEnd.setDate(scheduledEnd.getDate() + 1);
+        const actualEntry = new Date(entry.occurred_at);
+        if (actualEntry > scheduledStart) lateMinutes += Math.floor((actualEntry - scheduledStart) / 60000);
+        if (!exit) { incomplete++; return; }
+        const actualExit = new Date(exit.occurred_at);
+        const elapsed = Math.max(0, Math.floor((actualExit - actualEntry) / 60000));
+        workedMinutes += Math.max(0, elapsed - breakMinutes);
+        completed++;
+        if (actualExit > scheduledEnd) overtimeMinutes += Math.floor((actualExit - scheduledEnd) / 60000);
+      });
+      return { employee, assignedDays: days.length, workedMinutes, overtimeMinutes, lateMinutes, absences, incomplete, completed };
+    }).filter((row) => row.assignedDays > 0);
+  }, [employees, assignments, attendanceEvents, reportRange, reportEmployeeId]);
+
+  const periodTotals = useMemo(() => periodReport.reduce((sum, row) => ({
+    workedMinutes: sum.workedMinutes + row.workedMinutes,
+    overtimeMinutes: sum.overtimeMinutes + row.overtimeMinutes,
+    lateMinutes: sum.lateMinutes + row.lateMinutes,
+    absences: sum.absences + row.absences,
+    incomplete: sum.incomplete + row.incomplete
+  }), { workedMinutes: 0, overtimeMinutes: 0, lateMinutes: 0, absences: 0, incomplete: 0 }), [periodReport]);
+
+  const formatMinutes = (minutes) => Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
+
 
   if (checking) return <div className="screen-center"><div className="loader" /><span>Preparando VIAL AGRO…</span></div>;
 
@@ -271,7 +342,27 @@ export default function App() {
               {dailyReport.map(({ employee, entry, exit, workedMinutes }) => <tr key={employee.id}><td>{employee.employee_code}</td><td><strong>{employee.last_name}, {employee.first_name}</strong><small>{employee.sector || ""}</small></td><td>{entry ? new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", timeStyle: "short" }).format(new Date(entry.occurred_at)) : "—"}</td><td>{exit ? new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", timeStyle: "short" }).format(new Date(exit.occurred_at)) : "—"}</td><td>{workedMinutes == null ? "—" : Math.floor(workedMinutes / 60) + " h " + (workedMinutes % 60) + " min"}</td><td><span className={entry && exit ? "status active" : entry ? "status pending" : "status inactive"}>{entry && exit ? "Completo" : entry ? "Salida pendiente" : "Sin fichajes"}</span></td></tr>)}
               {dailyReport.length === 0 && <tr><td colSpan="6" className="empty">No hay empleados activos para mostrar.</td></tr>}
             </tbody></table></div>
-            <p className="form-hint">Este primer informe usa fichajes válidos y muestra el tiempo entre entrada y salida, sin descontar descansos ni calcular todavía tardanzas o ausencias justificadas.</p>
+            <p className="form-hint">El informe diario muestra el tiempo entre entrada y salida. El detalle semanal y mensual calcula horas netas descontando el descanso del turno.</p>
+          </section>}
+          {section === "informes" && <section className="panel-card">
+            <div className="panel-heading"><div><h3>Informe {reportMode === "week" ? "semanal" : "mensual"}</h3><p className="muted">Período: {reportRange.label}. Las horas extras se calculan automáticamente al superar la hora de salida asignada.</p></div></div>
+            <div className="panel-actions" style={{ marginBottom: 16 }}>
+              <label>Tipo de período <select value={reportMode} onChange={(e) => setReportMode(e.target.value)}><option value="week">Semanal</option><option value="month">Mensual</option></select></label>
+              <label>Fecha de referencia <input type="date" value={reportDate} onChange={(e) => setReportDate(e.target.value)} /></label>
+              <label>Empleado <select value={reportEmployeeId} onChange={(e) => setReportEmployeeId(e.target.value)}><option value="all">Todos los empleados</option>{employees.map((emp) => <option key={emp.id} value={emp.id}>{emp.last_name}, {emp.first_name}</option>)}</select></label>
+              <button className="secondary" onClick={() => { loadAttendance().catch((e) => setError(e.message)); loadAssignments().catch((e) => setError(e.message)); }}>Actualizar</button>
+            </div>
+            <div className="stats-grid">
+              <article className="stat-card"><p>Horas trabajadas</p><strong>{formatMinutes(periodTotals.workedMinutes)}</strong><small>Descontando descansos</small></article>
+              <article className="stat-card"><p>Horas extras</p><strong>{formatMinutes(periodTotals.overtimeMinutes)}</strong><small>Después del horario previsto</small></article>
+              <article className="stat-card"><p>Ausencias</p><strong>{periodTotals.absences}</strong><small>Días asignados sin entrada</small></article>
+              <article className="stat-card"><p>Llegadas tarde</p><strong>{formatMinutes(periodTotals.lateMinutes)}</strong><small>Minutos posteriores al inicio</small></article>
+            </div>
+            <div className="table-wrap"><table><thead><tr><th>Legajo</th><th>Empleado</th><th>Días asignados</th><th>Horas trabajadas</th><th>Horas extras</th><th>Tardanzas</th><th>Ausencias</th><th>Sin salida</th></tr></thead><tbody>
+              {periodReport.map((row) => <tr key={row.employee.id}><td>{row.employee.employee_code}</td><td><strong>{row.employee.last_name}, {row.employee.first_name}</strong><small>{row.employee.sector || ""}</small></td><td>{row.assignedDays}</td><td>{formatMinutes(row.workedMinutes)}</td><td>{formatMinutes(row.overtimeMinutes)}</td><td>{formatMinutes(row.lateMinutes)}</td><td>{row.absences}</td><td>{row.incomplete}</td></tr>)}
+              {periodReport.length === 0 && <tr><td colSpan="8" className="empty">No hay horarios asignados para este período.</td></tr>}
+            </tbody></table></div>
+            <p className="form-hint">Las horas extras se cuentan desde la hora de salida prevista hasta la salida real. Las ausencias solo se cuentan en días ya transcurridos. Los días sin horario asignado no se consideran ausencias.</p>
           </section>}
           {section === "facial" && <FaceEnrollment employees={employees} onNotice={setNotice} />}
           {section !== "inicio" && section !== "empleados" && section !== "turnos" && section !== "asistencia" && section !== "informes" && section !== "facial" && <section className="panel-card coming-soon"><div className="coming-icon">✦</div><h3>{sections.find((s) => s[0] === section)?.[1]}</h3><p className="muted">Este módulo está previsto en el sistema y lo vamos a implementar en la siguiente etapa.</p><span className="status pending">En preparación</span></section>}
