@@ -13,3 +13,5 @@
 .pairing-code-result strong{font-size:27px;letter-spacing:4px;color:#174e8c;overflow-wrap:anywhere}
 .pairing-code-result span{font-size:11px;color:#71869e}
 .pairing-code-result p{font-size:11px;color:#71869e;margin:4px 0 0}
+
+.danger-small,.danger-button{border:0;border-radius:8px;background:#b93832;color:#fff;font-size:11px;font-weight:700;padding:9px 11px}.danger-button{padding:11px 15px;font-size:12px}.face-camera{aspect-ratio:3/4}
