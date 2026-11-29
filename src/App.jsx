@@ -110,8 +110,10 @@ export default function App() {
     e.preventDefault();
     setSaving(true);
     setError("");
+    let employeeCreated = false;
     try {
       await adminRequest("employees.create", form);
+      employeeCreated = true;
       let message = "Empleado creado correctamente.";
       if (newEmployeeShiftId) {
         const refreshedEmployees = await loadEmployees();
@@ -137,6 +139,14 @@ export default function App() {
       setShowNew(false);
       setNotice(message);
     } catch (e) {
+      if (employeeCreated) {
+        setForm(emptyEmployeeForm);
+        setNewEmployeeShiftId("");
+        setNewEmployeeShiftDate(todayLocal());
+        setShowNew(false);
+        await loadEmployees().catch(() => {});
+        setNotice("El empleado se creó, pero no se pudo asignar el horario. Podés asignarlo desde Turnos y horarios.");
+      }
       setError(e.message);
     } finally {
       setSaving(false);
