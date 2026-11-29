@@ -153,7 +153,7 @@ function FichajeApp() {
     } catch (error) {
       const detail = error.message || "";
       const retry = /no detectamos|una sola persona|rostro.*(luz|frente|cámara)|intente|conexión|network|fetch/i.test(detail);
-      const duplicate = error.status === 409 || /duplicad|ya (existe|registr|realiz)|entrada.*registrad|salida.*registrad|already exists/i.test(detail);
+      const duplicate = /duplicad|ya (existe|registr|realiz)|entrada.*registrad|salida.*registrad|already exists/i.test(detail);
       const visible = duplicate
         ? (detail || "Este fichaje ya está registrado para el turno. No hace falta repetirlo.")
         : (detail || "No se pudo completar el fichaje.");
