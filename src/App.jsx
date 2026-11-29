@@ -23,6 +23,7 @@ export default function App() {
   const [showNew, setShowNew] = useState(false);
   const emptyEmployeeForm = { employee_code: "", first_name: "", last_name: "", document_number: "", hired_on: "", sector: "", category: "" };
   const [form, setForm] = useState(emptyEmployeeForm);
+  const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
   const [newEmployeeShiftId, setNewEmployeeShiftId] = useState("");
   const [newEmployeeShiftDate, setNewEmployeeShiftDate] = useState(todayLocal());
   const [saving, setSaving] = useState(false);
@@ -32,7 +33,6 @@ export default function App() {
   const [assignments, setAssignments] = useState([]);
   const [reportMode, setReportMode] = useState("week");
   const [reportEmployeeId, setReportEmployeeId] = useState("all");
-  const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
   const [reportDate, setReportDate] = useState(todayLocal());
   const [eventToDelete, setEventToDelete] = useState(null);
   const [employeeToDeactivate, setEmployeeToDeactivate] = useState(null);
