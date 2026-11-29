@@ -154,7 +154,7 @@ export default function App() {
   }
 
   async function invalidateAttendance() {
-    if (!eventToDelete || deleteReason.trim().length < 4) return;
+    if (!eventToDelete || deleteReason.trim().length < 5) return;
     setSaving(true);
     try {
       await adminRequest("attendance.invalidate", { id: eventToDelete.id, reason: deleteReason.trim() });
