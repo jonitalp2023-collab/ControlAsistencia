@@ -27,13 +27,13 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [shifts, setShifts] = useState([]);
   const [attendanceEvents, setAttendanceEvents] = useState([]);
+  const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
   const [reportDate, setReportDate] = useState(todayLocal());
   const [eventToDelete, setEventToDelete] = useState(null);
   const [employeeToDeactivate, setEmployeeToDeactivate] = useState(null);
   const [deleteReason, setDeleteReason] = useState("");
   const [showNewShift, setShowNewShift] = useState(false);
   const [shiftForm, setShiftForm] = useState({ name: "", start_time: "08:00", end_time: "17:00", break_minutes: 60, crosses_midnight: false });
-  const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
   const [showAssignment, setShowAssignment] = useState(false);
   const [assignmentForm, setAssignmentForm] = useState({ employee_id: "", shift_template_id: "", shift_date: todayLocal() });
 
