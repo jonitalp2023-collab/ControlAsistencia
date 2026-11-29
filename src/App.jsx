@@ -52,6 +52,11 @@ export default function App() {
     setShifts(result.data || []);
   }
 
+  async function loadAttendance() {
+    const result = await adminRequest("attendance.list");
+    setAttendanceEvents(result.data || []);
+  }
+
   useEffect(() => {
     if (session) {
       loadEmployees().catch((e) => {
