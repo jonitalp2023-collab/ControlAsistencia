@@ -27,6 +27,8 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [shifts, setShifts] = useState([]);
   const [attendanceEvents, setAttendanceEvents] = useState([]);
+  const [eventToDelete, setEventToDelete] = useState(null);
+  const [deleteReason, setDeleteReason] = useState("");
   const [showNewShift, setShowNewShift] = useState(false);
   const [shiftForm, setShiftForm] = useState({ name: "", start_time: "08:00", end_time: "17:00", break_minutes: 60, crosses_midnight: false });
   const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
