@@ -67,9 +67,8 @@ export default function App() {
   }, [session]);
 
   useEffect(() => {
-    if (session && section === "turnos") {
-      loadShifts().catch((e) => setError(e.message));
-    }
+    if (session && section === "turnos") loadShifts().catch((e) => setError(e.message));
+    if (session && section === "asistencia") loadAttendance().catch((e) => setError(e.message));
   }, [session, section]);
 
   async function login(e) {
