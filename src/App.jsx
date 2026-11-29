@@ -27,6 +27,7 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [shifts, setShifts] = useState([]);
   const [attendanceEvents, setAttendanceEvents] = useState([]);
+  const [reportDate, setReportDate] = useState(todayLocal());
   const [eventToDelete, setEventToDelete] = useState(null);
   const [employeeToDeactivate, setEmployeeToDeactivate] = useState(null);
   const [deleteReason, setDeleteReason] = useState("");
@@ -71,7 +72,7 @@ export default function App() {
 
   useEffect(() => {
     if (session && section === "turnos") loadShifts().catch((e) => setError(e.message));
-    if (session && section === "asistencia") loadAttendance().catch((e) => setError(e.message));
+    if (session && (section === "asistencia" || section === "informes")) loadAttendance().catch((e) => setError(e.message));
   }, [session, section]);
 
   async function login(e) {
@@ -190,6 +191,27 @@ export default function App() {
 
   const activeCount = useMemo(() => employees.filter((x) => x.status === "active").length, [employees]);
 
+  const dailyReport = useMemo(() => {
+    const active = employees.filter((employee) => employee.status === "active");
+    return active.map((employee) => {
+      const events = attendanceEvents
+        .filter((event) => event.employee_id === employee.id && event.is_valid)
+        .filter((event) => {
+          const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(event.occurred_at));
+          return localDate === reportDate;
+        })
+        .sort((a, b) => new Date(a.occurred_at) - new Date(b.occurred_at));
+      const entry = events.find((event) => event.event_kind === "entry");
+      const exits = events.filter((event) => event.event_kind === "exit");
+      const exit = exits.length ? exits[exits.length - 1] : null;
+      const workedMinutes = entry && exit
+        ? Math.max(0, Math.floor((new Date(exit.occurred_at) - new Date(entry.occurred_at)) / 60000))
+        : null;
+      return { employee, entry, exit, workedMinutes };
+    });
+  }, [employees, attendanceEvents, reportDate]);
+
+
   if (checking) return <div className="screen-center"><div className="loader" /><span>Preparando VIAL AGRO…</span></div>;
 
   if (!session) return (
@@ -237,8 +259,22 @@ export default function App() {
           {section === "empleados" && <section className="panel-card"><div className="panel-heading"><div><h3>Empleados</h3><p className="muted">Listado del personal registrado.</p></div><button className="primary" onClick={() => setShowNew(true)}>＋ Nuevo empleado</button></div><div className="table-wrap"><table><thead><tr><th>Legajo</th><th>Apellido y nombre</th><th>DNI</th><th>Sector</th><th>Categoría</th><th>Estado</th><th>Ingreso</th><th>Acción</th></tr></thead><tbody>{employees.map((emp) => <tr key={emp.id}><td>{emp.employee_code}</td><td><strong>{emp.last_name}, {emp.first_name}</strong></td><td>{emp.document_number || "—"}</td><td>{emp.sector || "—"}</td><td>{emp.category || "—"}</td><td><span className={emp.status === "active" ? "status active" : "status inactive"}>{emp.status === "active" ? "Activo" : "Inactivo"}</span></td><td>{emp.hired_on || "—"}</td><td>{emp.status === "active" ? <button className="danger-small" disabled={saving} onClick={() => setEmployeeToDeactivate(emp)}>Dar de baja</button> : <button className="secondary" disabled={saving} onClick={() => changeEmployeeStatus(emp, "active")}>Reactivar</button>}</td></tr>)}{employees.length === 0 && <tr><td colSpan="8" className="empty">Todavía no hay empleados cargados.</td></tr>}</tbody></table></div></section>}
           {section === "turnos" && <section className="panel-card"><div className="panel-heading"><div><h3>Turnos y horarios</h3><p className="muted">Plantillas de horarios para asignar a los empleados.</p></div><div className="panel-actions"><button className="secondary" onClick={() => { setAssignmentForm({ employee_id: "", shift_template_id: "", shift_date: todayLocal() }); setShowAssignment(true); }}>＋ Asignar horario</button><button className="primary" onClick={() => setShowNewShift(true)}>＋ Crear turno</button></div></div><div className="table-wrap"><table><thead><tr><th>Nombre</th><th>Entrada</th><th>Salida</th><th>Descanso</th><th>Jornada</th></tr></thead><tbody>{shifts.map((shift) => <tr key={shift.id}><td><strong>{shift.name}</strong></td><td>{String(shift.start_time).slice(0,5)}</td><td>{String(shift.end_time).slice(0,5)}</td><td>{shift.break_minutes || 0} min</td><td>{shift.crosses_midnight ? "Cruza medianoche" : "Mismo día"}</td></tr>)}{shifts.length === 0 && <tr><td colSpan="5" className="empty">Todavía no hay turnos creados.</td></tr>}</tbody></table></div></section>}
           {section === "asistencia" && <section className="panel-card"><div className="panel-heading"><div><h3>Registro de asistencia</h3><p className="muted">Entradas y salidas registradas. Anulá un fichaje para permitir que el empleado vuelva a hacerlo.</p></div><button className="secondary" onClick={() => loadAttendance().catch((e) => setError(e.message))}>Actualizar</button></div><div className="table-wrap"><table><thead><tr><th>Empleado</th><th>Fecha y hora</th><th>Tipo</th><th>Estado</th><th>Acción</th></tr></thead><tbody>{attendanceEvents.map((event) => <tr key={event.id}><td><strong>{event.employee_name}</strong><small>{event.employee_code || ""}</small></td><td>{new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "medium" }).format(new Date(event.occurred_at))}</td><td>{event.event_kind === "entry" ? "Entrada" : "Salida"}</td><td>{event.is_valid ? "Válido" : "Anulado"}</td><td>{event.is_valid ? <button className="danger-small" onClick={() => { setEventToDelete(event); setDeleteReason(""); }}>Anular fichaje</button> : "—"}</td></tr>)}{attendanceEvents.length === 0 && <tr><td colSpan="5" className="empty">Todavía no hay fichajes registrados.</td></tr>}</tbody></table></div></section>}
+
+          {section === "informes" && <section className="panel-card">
+            <div className="panel-heading"><div><h3>Informe diario de asistencia</h3><p className="muted">Entradas, salidas y tiempo transcurrido entre ambos fichajes.</p></div><div className="panel-actions"><input aria-label="Fecha del informe" type="date" value={reportDate} onChange={(e) => setReportDate(e.target.value)} /><button className="secondary" onClick={() => loadAttendance().catch((e) => setError(e.message))}>Actualizar</button></div></div>
+            <div className="stats-grid">
+              <article className="stat-card"><p>Empleados activos</p><strong>{dailyReport.length}</strong><small>Personal incluido</small></article>
+              <article className="stat-card"><p>Jornadas completas</p><strong>{dailyReport.filter((row) => row.entry && row.exit).length}</strong><small>Con entrada y salida</small></article>
+              <article className="stat-card"><p>Salidas pendientes</p><strong>{dailyReport.filter((row) => row.entry && !row.exit).length}</strong><small>Entrada sin salida</small></article>
+            </div>
+            <div className="table-wrap"><table><thead><tr><th>Legajo</th><th>Empleado</th><th>Entrada</th><th>Salida</th><th>Tiempo registrado</th><th>Estado</th></tr></thead><tbody>
+              {dailyReport.map(({ employee, entry, exit, workedMinutes }) => <tr key={employee.id}><td>{employee.employee_code}</td><td><strong>{employee.last_name}, {employee.first_name}</strong><small>{employee.sector || ""}</small></td><td>{entry ? new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", timeStyle: "short" }).format(new Date(entry.occurred_at)) : "—"}</td><td>{exit ? new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", timeStyle: "short" }).format(new Date(exit.occurred_at)) : "—"}</td><td>{workedMinutes == null ? "—" : Math.floor(workedMinutes / 60) + " h " + (workedMinutes % 60) + " min"}</td><td><span className={entry && exit ? "status active" : entry ? "status pending" : "status inactive"}>{entry && exit ? "Completo" : entry ? "Salida pendiente" : "Sin fichajes"}</span></td></tr>)}
+              {dailyReport.length === 0 && <tr><td colSpan="6" className="empty">No hay empleados activos para mostrar.</td></tr>}
+            </tbody></table></div>
+            <p className="form-hint">Este primer informe usa fichajes válidos y muestra el tiempo entre entrada y salida, sin descontar descansos ni calcular todavía tardanzas o ausencias justificadas.</p>
+          </section>}
           {section === "facial" && <FaceEnrollment employees={employees} onNotice={setNotice} />}
-          {section !== "inicio" && section !== "empleados" && section !== "turnos" && section !== "asistencia" && section !== "facial" && <section className="panel-card coming-soon"><div className="coming-icon">✦</div><h3>{sections.find((s) => s[0] === section)?.[1]}</h3><p className="muted">Este módulo está previsto en el sistema y lo vamos a implementar en la siguiente etapa.</p><span className="status pending">En preparación</span></section>}
+          {section !== "inicio" && section !== "empleados" && section !== "turnos" && section !== "asistencia" && section !== "informes" && section !== "facial" && <section className="panel-card coming-soon"><div className="coming-icon">✦</div><h3>{sections.find((s) => s[0] === section)?.[1]}</h3><p className="muted">Este módulo está previsto en el sistema y lo vamos a implementar en la siguiente etapa.</p><span className="status pending">En preparación</span></section>}
         </div>
       </main>
       {employeeToDeactivate && <div className="modal-backdrop"><section className="modal"><div className="modal-head"><div><p className="eyebrow">BAJA DE EMPLEADO</p><h3>¿Dar de baja a {employeeToDeactivate.first_name} {employeeToDeactivate.last_name}?</h3></div><button className="close" disabled={saving} onClick={() => setEmployeeToDeactivate(null)}>×</button></div><p>El empleado dejará de figurar como activo y no podrá realizar nuevos fichajes. Se conservarán sus fichajes, horarios e historial; no se borrarán definitivamente.</p><div className="modal-actions"><button className="secondary" disabled={saving} onClick={() => setEmployeeToDeactivate(null)}>Cancelar</button><button className="danger-button" disabled={saving} onClick={() => changeEmployeeStatus(employeeToDeactivate, "inactive")}>{saving ? "Procesando..." : "Confirmar baja"}</button></div></section></div>}
