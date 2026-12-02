@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { adminRequest, supabase } from "./lib/supabase.js";
 import FaceEnrollment from "./components/FaceEnrollment.jsx";
+import "./styles.css";
 import "./fichaje.css";
 
 const SUPABASE_URL = "https://psyxqjtufcokpolsfkps.supabase.co";
