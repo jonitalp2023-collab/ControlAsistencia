@@ -16,7 +16,7 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState("");
-  const [loginEmail, setLoginEmail] = useState("");
+  const [loginEmail, setLoginEmail] = useState("admin@vialagro.invalid");
   const [adminProfile, setAdminProfile] = useState(null);
   const [admins, setAdmins] = useState([]);
   const [showNewAdmin, setShowNewAdmin] = useState(false);
