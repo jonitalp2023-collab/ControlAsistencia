@@ -16,6 +16,11 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState("");
+  const [loginEmail, setLoginEmail] = useState("");
+  const [adminProfile, setAdminProfile] = useState(null);
+  const [admins, setAdmins] = useState([]);
+  const [showNewAdmin, setShowNewAdmin] = useState(false);
+  const [adminForm, setAdminForm] = useState({ email: "", display_name: "", password: "", role: "admin" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [section, setSection] = useState("inicio");
@@ -54,6 +59,17 @@ export default function App() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  async function loadAdminProfile() {
+    const result = await adminRequest("profile.me");
+    setAdminProfile(result.data);
+    return result.data;
+  }
+
+  async function loadAdmins() {
+    const result = await adminRequest("admins.list");
+    setAdmins(result.data || []);
+  }
+
   async function loadEmployees() {
     const result = await adminRequest("employees.list");
     setEmployees(result.data || []);
@@ -77,14 +93,18 @@ export default function App() {
 
   useEffect(() => {
     if (session) {
-      loadEmployees().catch((e) => {
+      Promise.all([loadAdminProfile(), loadEmployees()]).catch((e) => {
         setError(e.message);
         supabase.auth.signOut();
       });
+    } else {
+      setAdminProfile(null);
+      setAdmins([]);
     }
   }, [session]);
 
   useEffect(() => {
+    if (session && section === "administradores" && adminProfile?.role === "owner") loadAdmins().catch((e) => setError(e.message));
     if (session && section === "turnos") loadShifts().catch((e) => setError(e.message));
     if (session && (section === "inicio" || section === "asistencia" || section === "informes")) loadAttendance().catch((e) => setError(e.message));
     if (session && section === "informes") loadAssignments().catch((e) => setError(e.message));
@@ -95,18 +115,56 @@ export default function App() {
     setBusy(true);
     setError("");
     const { error: authError } = await supabase.auth.signInWithPassword({
-      email: "admin@vialagro.invalid",
+      email: loginEmail.trim().toLowerCase(),
       password
     });
     setBusy(false);
-    if (authError) setError("Usuario o contraseña incorrectos.");
-    else setPassword("");
+    if (authError) setError("Correo o contraseña incorrectos.");
+    else { setPassword(""); setLoginEmail(""); }
   }
 
   async function logout() {
     await supabase.auth.signOut();
     setEmployees([]);
+    setAdminProfile(null);
+    setAdmins([]);
     setSection("inicio");
+  }
+
+  async function createAdmin(e) {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await adminRequest("admins.create", {
+        email: adminForm.email.trim().toLowerCase(),
+        display_name: adminForm.display_name.trim(),
+        password: adminForm.password,
+        role: adminForm.role
+      });
+      setAdminForm({ email: "", display_name: "", password: "", role: "admin" });
+      setShowNewAdmin(false);
+      setNotice("Administrador creado correctamente. Ya puede ingresar con su correo y contraseña.");
+      await loadAdmins();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function setAdminActive(admin, is_active) {
+    setSaving(true);
+    setError("");
+    try {
+      await adminRequest("admins.set_active", { user_id: admin.user_id, is_active });
+      setNotice(is_active ? "Acceso del administrador reactivado." : "Administrador desactivado. Ya no podrá ingresar al panel.");
+      await loadAdmins();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function createEmployee(e) {
@@ -386,12 +444,12 @@ export default function App() {
         <h1>VIAL AGRO</h1>
         <p className="muted login-copy">Control de asistencia y personal</p>
         <form onSubmit={login} className="login-form">
-          <label>Usuario</label>
-          <input value="Admin" readOnly aria-label="Usuario" />
+          <label>Correo electrónico</label>
+          <input type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="Ingresá tu correo" autoComplete="username" required />
           <label>Contraseña</label>
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Ingresá tu contraseña" autoComplete="current-password" required />
           {error && <p className="error">{error}</p>}
-          <button className="primary full" disabled={busy || !password}>{busy ? "Ingresando…" : "Iniciar sesión"}</button>
+          <button className="primary full" disabled={busy || !password || !loginEmail.trim()}>{busy ? "Ingresando…" : "Iniciar sesión"}</button>
         </form>
         <p className="login-foot">Acceso exclusivo para personal autorizado</p>
       </section>
@@ -411,7 +469,7 @@ export default function App() {
         <div className="sidebar-bottom"><span className="online-dot" /> Sistema conectado</div>
       </aside>
       <main className="main-area">
-        <header className="topbar"><div><span className="top-label">VIAL AGRO</span><h2>{sections.find((s) => s[0] === section)?.[1]}</h2></div><div className="account"><div className="avatar">A</div><div><strong>Admin</strong><small>Propietario</small></div><button className="logout" onClick={logout}>Salir</button></div></header>
+        <header className="topbar"><div><span className="top-label">VIAL AGRO</span><h2>{sections.find((s) => s[0] === section)?.[1]}</h2></div><div className="account"><div className="avatar">{(adminProfile?.display_name || "A").slice(0,1).toUpperCase()}</div><div><strong>{adminProfile?.display_name || session.user.email}</strong><small>{adminProfile?.role === "owner" ? "Propietario" : adminProfile?.role === "admin" ? "Administrador" : "Supervisor"}</small></div><button className="logout" onClick={logout}>Salir</button></div></header>
         <div className="content">
           {error && <div className="alert error-box">{error}<button onClick={() => setError("")}>×</button></div>}
           {notice && <div className="alert success-box">{notice}<button onClick={() => setNotice("")}>×</button></div>}
@@ -458,9 +516,26 @@ export default function App() {
             <p className="form-hint">Las horas extras se cuentan desde la hora de salida prevista hasta la salida real. Las ausencias solo se cuentan en días ya transcurridos. Los días sin horario asignado no se consideran ausencias.</p>
           </section>}
           {section === "facial" && <FaceEnrollment employees={employees} onNotice={setNotice} />}
-          {section !== "inicio" && section !== "empleados" && section !== "turnos" && section !== "asistencia" && section !== "informes" && section !== "facial" && <section className="panel-card coming-soon"><div className="coming-icon">✦</div><h3>{sections.find((s) => s[0] === section)?.[1]}</h3><p className="muted">Este módulo está previsto en el sistema y lo vamos a implementar en la siguiente etapa.</p><span className="status pending">En preparación</span></section>}
+          {section === "administradores" && <section className="panel-card">
+            <div className="panel-heading"><div><h3>Administradores y accesos</h3><p className="muted">Gestioná quiénes pueden ingresar al panel de VIAL AGRO.</p></div>
+              {adminProfile?.role === "owner" && <button className="primary" onClick={() => { setError(""); setAdminForm({ email: "", display_name: "", password: "", role: "admin" }); setShowNewAdmin(true); }}>＋ Agregar administrador</button>}
+            </div>
+            {adminProfile?.role !== "owner" ? <p className="form-hint">Esta sección está disponible únicamente para el propietario del sistema.</p> : <>
+              <div className="stats-grid">
+                <article className="stat-card"><p>Administradores activos</p><strong>{admins.filter((a) => a.is_active).length}</strong><small>Con acceso habilitado</small></article>
+                <article className="stat-card"><p>Accesos desactivados</p><strong>{admins.filter((a) => !a.is_active).length}</strong><small>Sin acceso al panel</small></article>
+              </div>
+              <div className="table-wrap"><table><thead><tr><th>Nombre</th><th>Correo electrónico</th><th>Permiso</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
+                {admins.map((admin) => <tr key={admin.user_id}><td><strong>{admin.display_name}</strong>{admin.role === "owner" && <small>Cuenta principal</small>}</td><td>{admin.email}</td><td>{admin.role === "owner" ? "Propietario" : admin.role === "admin" ? "Administrador" : "Supervisor"}</td><td><span className={admin.is_active ? "status active" : "status inactive"}>{admin.is_active ? "Activo" : "Desactivado"}</span></td><td>{admin.role !== "owner" && <button className={admin.is_active ? "danger-small" : "secondary"} disabled={saving} onClick={() => setAdminActive(admin, !admin.is_active)}>{admin.is_active ? "Desactivar" : "Reactivar"}</button>}</td></tr>)}
+                {admins.length === 0 && <tr><td colSpan="5" className="empty">Todavía no hay administradores cargados.</td></tr>}
+              </tbody></table></div>
+              <p className="form-hint">El propietario no se puede desactivar desde este panel. Los administradores pueden gestionar empleados y asistencia; los supervisores tienen acceso de consulta.</p>
+            </>}
+          </section>}
+          {section !== "inicio" && section !== "empleados" && section !== "turnos" && section !== "asistencia" && section !== "informes" && section !== "facial" && section !== "administradores" && <section className="panel-card coming-soon"><div className="coming-icon">✦</div><h3>{sections.find((s) => s[0] === section)?.[1]}</h3><p className="muted">Este módulo está previsto en el sistema y lo vamos a implementar en la siguiente etapa.</p><span className="status pending">En preparación</span></section>}
         </div>
       </main>
+      {showNewAdmin && <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) setShowNewAdmin(false); }}><section className="modal"><div className="modal-head"><div><p className="eyebrow">GESTIÓN DE ACCESOS</p><h3>Agregar administrador</h3></div><button className="close" disabled={saving} onClick={() => setShowNewAdmin(false)}>×</button></div><form onSubmit={createAdmin} className="employee-form"><label>Nombre y apellido *</label><input required maxLength="80" value={adminForm.display_name} onChange={(e) => setAdminForm({ ...adminForm, display_name: e.target.value })} placeholder="Ej. Juan Pérez" /><label>Correo electrónico *</label><input type="email" required value={adminForm.email} onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })} placeholder="nombre@empresa.com" autoComplete="off" /><label>Contraseña inicial *</label><input type="password" required minLength="10" value={adminForm.password} onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })} placeholder="Mínimo 10 caracteres" autoComplete="new-password" /><label>Tipo de acceso *</label><select value={adminForm.role} onChange={(e) => setAdminForm({ ...adminForm, role: e.target.value })}><option value="admin">Administrador — puede gestionar el sistema</option><option value="supervisor">Supervisor — solo consulta</option></select><p className="form-hint">La cuenta se crea confirmada y podrá iniciar sesión directamente con el correo y la contraseña asignados. El propietario conserva el control de los administradores.</p><div className="modal-actions"><button type="button" className="secondary" disabled={saving} onClick={() => setShowNewAdmin(false)}>Cancelar</button><button className="primary" disabled={saving || adminForm.password.length < 10}>{saving ? "Creando…" : "Crear acceso"}</button></div></form></section></div>}
       {employeeToDeactivate && <div className="modal-backdrop"><section className="modal"><div className="modal-head"><div><p className="eyebrow">BAJA DE EMPLEADO</p><h3>¿Dar de baja a {employeeToDeactivate.first_name} {employeeToDeactivate.last_name}?</h3></div><button className="close" disabled={saving} onClick={() => setEmployeeToDeactivate(null)}>×</button></div><p>El empleado dejará de figurar como activo y no podrá realizar nuevos fichajes. Se conservarán sus fichajes, horarios e historial; no se borrarán definitivamente.</p><div className="modal-actions"><button className="secondary" disabled={saving} onClick={() => setEmployeeToDeactivate(null)}>Cancelar</button><button className="danger-button" disabled={saving} onClick={() => changeEmployeeStatus(employeeToDeactivate, "inactive")}>{saving ? "Procesando..." : "Confirmar baja"}</button></div></section></div>}
       {employeeToDeletePermanently && <div className="modal-backdrop"><section className="modal"><div className="modal-head"><div><p className="eyebrow">ELIMINACIÓN DEFINITIVA</p><h3>¿Eliminar a {employeeToDeletePermanently.first_name} {employeeToDeletePermanently.last_name}?</h3></div><button className="close" disabled={saving} onClick={() => setEmployeeToDeletePermanently(null)}>×</button></div><p><strong>Esta acción no se puede deshacer.</strong> Se eliminarán sus datos personales, fichajes de entrada y salida, registros biométricos, horarios asignados, correcciones y solicitudes de horas extra. Los informes dejarán de incluir sus registros.</p><label className="face-label">Motivo de la eliminación *</label><textarea rows="3" value={permanentDeleteReason} onChange={(e) => setPermanentDeleteReason(e.target.value)} placeholder="Ej. Legajo cerrado y documentación archivada." /><div className="modal-actions"><button type="button" className="secondary" disabled={saving} onClick={() => setEmployeeToDeletePermanently(null)}>Cancelar</button><button className="danger-button" disabled={saving || permanentDeleteReason.trim().length < 5} onClick={permanentlyDeleteEmployee}>{saving ? "Eliminando…" : "Eliminar definitivamente"}</button></div></section></div>}
       {eventToPermanentlyDelete && <div className="modal-backdrop"><section className="modal"><div className="modal-head"><div><p className="eyebrow">ELIMINAR ASISTENCIA</p><h3>¿Eliminar definitivamente este fichaje?</h3></div><button className="close" disabled={saving} onClick={() => setEventToPermanentlyDelete(null)}>×</button></div><p><strong>Esta acción no se puede deshacer.</strong> El registro dejará de aparecer en Asistencia e Informes.</p><p><strong>{eventToPermanentlyDelete.employee_name}</strong> · {eventToPermanentlyDelete.event_kind === "entry" ? "Entrada" : "Salida"} · {new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "medium" }).format(new Date(eventToPermanentlyDelete.occurred_at))}</p><label className="face-label">Motivo de la eliminación *</label><textarea rows="3" value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} placeholder="Ej. Fichaje cargado por error." /><div className="modal-actions"><button type="button" className="secondary" disabled={saving} onClick={() => setEventToPermanentlyDelete(null)}>Cancelar</button><button className="danger-button" disabled={saving || deleteReason.trim().length < 5} onClick={permanentlyDeleteAttendance}>{saving ? "Eliminando…" : "Eliminar definitivamente"}</button></div></section></div>}
