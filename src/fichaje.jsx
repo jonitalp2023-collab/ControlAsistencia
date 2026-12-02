@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { adminRequest, supabase } from "./lib/supabase.js";
+import FaceEnrollment from "./components/FaceEnrollment.jsx";
 import "./fichaje.css";
 
 const SUPABASE_URL = "https://psyxqjtufcokpolsfkps.supabase.co";
@@ -38,6 +40,14 @@ function FichajeApp() {
   const [message, setMessage] = useState({ type: "", text: "" });
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installed, setInstalled] = useState(false);
+  const [gearOpen, setGearOpen] = useState(false);
+  const [adminUsername, setAdminUsername] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminBusy, setAdminBusy] = useState(false);
+  const [adminError, setAdminError] = useState("");
+  const [enrollmentOpen, setEnrollmentOpen] = useState(false);
+  const [enrollmentEmployees, setEnrollmentEmployees] = useState([]);
+  const [adminSessionActive, setAdminSessionActive] = useState(false);
 
   async function openCamera() {
     setCameraError("");
@@ -114,6 +124,41 @@ function FichajeApp() {
     window.speechSynthesis.speak(utterance);
   }
 
+  async function openEnrollmentAccess(event) {
+    event.preventDefault();
+    setAdminBusy(true);
+    setAdminError("");
+    try {
+      const { data, error } = await supabase.functions.invoke("admin-login", {
+        body: { username: adminUsername.trim().toLowerCase(), password: adminPassword }
+      });
+      if (error || !data?.access_token || !data?.refresh_token) throw new Error(data?.error || "Usuario o contraseña incorrectos.");
+      const { error: sessionError } = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+      if (sessionError) throw new Error("No se pudo iniciar la sesión administrativa.");
+      const profile = await adminRequest("profile.me");
+      if (!["owner", "admin"].includes(profile?.data?.role)) {
+        await supabase.auth.signOut();
+        throw new Error("Tu cuenta no tiene permiso para enrolar rostros.");
+      }
+      const employeesResult = await adminRequest("employees.list");
+      setEnrollmentEmployees(employeesResult.data || []);
+      setAdminSessionActive(true);
+      setAdminPassword("");
+      setGearOpen(false);
+      setEnrollmentOpen(true);
+    } catch (error) {
+      setAdminError(error.message || "No se pudo validar el acceso.");
+      await supabase.auth.signOut().catch(() => {});
+    } finally { setAdminBusy(false); }
+  }
+
+  async function closeEnrollment() {
+    setEnrollmentOpen(false);
+    setEnrollmentEmployees([]);
+    setAdminSessionActive(false);
+    await supabase.auth.signOut().catch(() => {});
+  }
+
   async function installApp() {
     if (!installPrompt) return;
     await installPrompt.prompt();
@@ -168,30 +213,58 @@ function FichajeApp() {
   return <main className="kiosk-page">
     <header className="kiosk-header">
       <div className="kiosk-brand"><div className="kiosk-logo">VA</div><div><b>VIAL AGRO</b><span>CONTROL DE ASISTENCIA</span></div></div>
-      {installPrompt && <button className="install-button" onClick={installApp}>Instalar aplicación</button>}
+      <div className="kiosk-header-right">
+        <div className="kiosk-clock-block">
+          <div className="kiosk-clock">{new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(time)}</div>
+          <div className="kiosk-date">{new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(time)}</div>
+        </div>
+        <button className="kiosk-gear" type="button" aria-label="Acceso de administración" onClick={() => { setAdminError(""); setAdminPassword(""); setGearOpen(true); }}>⚙</button>
+      </div>
+      {installPrompt && <button className="install-button" onClick={installApp}>Instalar</button>}
       {installed && <span className="installed-label">Aplicación instalada</span>}
     </header>
     <section className="kiosk-main">
-      <div className="kiosk-eyebrow">FICHAJE DEL PERSONAL</div>
-      <h1>Control de asistencia</h1>
-      <p className="kiosk-subtitle">Ubicate frente a la cámara y elegí el tipo de fichaje.</p>
-      <div className="kiosk-clock">{new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(time)}</div>
-      <div className="kiosk-date">{new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(time)}</div>
       <div className="kiosk-camera">
         <video ref={videoRef} autoPlay muted playsInline className={camera ? "kiosk-video visible" : "kiosk-video"} />
         {!camera && <div className="kiosk-camera-placeholder"><div className="face-frame"><span>◎</span></div><b>Iniciando cámara…</b><small>Permití el acceso a la cámara cuando el navegador lo solicite.</small></div>}
+        <div className="kiosk-camera-overlay">
+          <div className="kiosk-camera-title">CONTROL DE ASISTENCIA</div>
+          <div className={"face-status " + (faceDetected ? "face-found" : "face-waiting")}><span className="face-status-dot" />{!camera ? "Esperando cámara" : !modelsReady ? "Preparando reconocimiento…" : faceDetected ? "Rostro detectado · listo para fichar" : "Buscando rostro…"}</div>
+        </div>
       </div>
       {cameraError && <p className="kiosk-error" role="alert">{cameraError}</p>}
-      <div className={"face-status " + (faceDetected ? "face-found" : "face-waiting")}><span className="face-status-dot" />{!camera ? "Esperando cámara" : !modelsReady ? "Preparando reconocimiento…" : faceDetected ? "Rostro detectado · listo para fichar" : "Buscando rostro…"}</div>
-      <div className="kiosk-actions">
-        <button className="attendance-button entry-button" disabled={!camera || !modelsReady || working} onClick={() => record("entry")}>{working ? "Verificando…" : "ENTRADA"}</button>
-        <button className="attendance-button exit-button" disabled={!camera || !modelsReady || working} onClick={() => record("exit")}>{working ? "Verificando…" : "SALIDA"}</button>
+      <div className="kiosk-bottom">
+        <div className="kiosk-actions">
+          <button className="attendance-button entry-button" disabled={!camera || !modelsReady || working} onClick={() => record("entry")}>{working ? "Verificando…" : "ENTRADA"}</button>
+          <button className="attendance-button exit-button" disabled={!camera || !modelsReady || working} onClick={() => record("exit")}>{working ? "Verificando…" : "SALIDA"}</button>
+        </div>
+        {!modelsReady && <p className="kiosk-model-status">Preparando reconocimiento facial…</p>}
+        {message.text && <><div className={"kiosk-result " + message.type} role="status" aria-live="polite">{message.text}</div><div className="kiosk-sr-only">{message.text}</div></>}
       </div>
-      {!modelsReady && <p className="kiosk-model-status">Preparando reconocimiento facial…</p>}
-      {message.text && <><div className={"kiosk-result " + message.type} role="status" aria-live="polite">{message.text}</div><div className="kiosk-sr-only">{message.text}</div></>}
-      <div className="kiosk-notice"><span>ⓘ</span><p>El rostro se compara con las plantillas cifradas registradas por Administración. Cada empleado puede registrar una entrada y una salida por turno asignado. La validación anti-fotografía todavía requiere una etapa adicional.</p></div>
     </section>
-    <footer className="kiosk-footer">VIAL AGRO · Sistema de asistencia</footer>
+    {gearOpen && <div className="kiosk-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && !adminBusy) setGearOpen(false); }}>
+      <section className="kiosk-access-modal" role="dialog" aria-modal="true" aria-labelledby="kiosk-admin-title">
+        <button className="kiosk-modal-close" type="button" aria-label="Cerrar" disabled={adminBusy} onClick={() => setGearOpen(false)}>×</button>
+        <div className="kiosk-modal-symbol">⚙</div>
+        <h2 id="kiosk-admin-title">Acceso de administración</h2>
+        <p>Ingresá tus credenciales para enrolar empleados.</p>
+        <form onSubmit={openEnrollmentAccess}>
+          <label htmlFor="kiosk-admin-user">Usuario</label>
+          <input id="kiosk-admin-user" autoComplete="username" value={adminUsername} onChange={(e) => setAdminUsername(e.target.value)} required />
+          <label htmlFor="kiosk-admin-password">Contraseña</label>
+          <input id="kiosk-admin-password" type="password" autoComplete="current-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} required />
+          {adminError && <p className="kiosk-admin-error" role="alert">{adminError}</p>}
+          <button className="kiosk-admin-submit" type="submit" disabled={adminBusy}>{adminBusy ? "Verificando…" : "Ingresar"}</button>
+        </form>
+      </section>
+    </div>}
+    {enrollmentOpen && adminSessionActive && <div className="kiosk-modal-backdrop kiosk-enrollment-backdrop">
+      <section className="kiosk-enrollment-modal" role="dialog" aria-modal="true" aria-label="Enrolamiento facial">
+        <div className="kiosk-enrollment-head"><div><b>VIAL AGRO</b><span>ENROLAMIENTO FACIAL</span></div><button type="button" className="kiosk-modal-close" onClick={closeEnrollment}>×</button></div>
+        <FaceEnrollment employees={enrollmentEmployees} onNotice={(notice) => setMessage({ type: "success", text: notice })} />
+        <button type="button" className="kiosk-enrollment-done" onClick={closeEnrollment}>Cerrar enrolamiento</button>
+      </section>
+    </div>}
   </main>;
 }
 
