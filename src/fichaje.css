@@ -1,3 +1,53 @@
 *{box-sizing:border-box}html,body,#fichaje-root{margin:0;min-height:100%;font-family:Arial,sans-serif;color:#193b60}body{min-width:320px;background:linear-gradient(150deg,#edf5ff,#f8fbff 55%,#e8f1fc)}button{font:inherit;cursor:pointer}.kiosk-page{min-height:100vh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom)}.kiosk-header{width:min(100%,1000px);margin:0 auto;min-height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dce8f5}.kiosk-brand{display:flex;align-items:center;gap:12px}.kiosk-logo{width:44px;height:44px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#1e69bd,#103e7b);color:#fff;font-weight:900}.kiosk-brand b,.kiosk-brand span{display:block}.kiosk-brand b{font-size:15px;letter-spacing:1px}.kiosk-brand span{font-size:9px;letter-spacing:1.3px;color:#7790ab;margin-top:4px}.install-button{border:0;border-radius:9px;background:#1762ad;color:white;font-weight:700;padding:11px 14px}.installed-label{font-size:11px;color:#24784f}.kiosk-main{width:min(100%,560px);margin:35px auto 25px;text-align:center;flex:1}.kiosk-eyebrow{font-size:10px;letter-spacing:2px;font-weight:800;color:#6385aa}.kiosk-main h1{font-size:clamp(25px,5vw,36px);margin:10px 0 8px;color:#174e8c}.kiosk-subtitle{margin:0;color:#71869e;font-size:14px}.kiosk-clock{font-size:clamp(43px,10vw,62px);font-weight:700;letter-spacing:1px;color:#163f6d;margin-top:27px;font-variant-numeric:tabular-nums}.kiosk-date{text-transform:capitalize;color:#71869e;font-size:13px;margin:4px 0 20px}.kiosk-camera{width:min(100%,320px);height:420px;margin:0 auto 17px;border:1px solid #d5e4f3;border-radius:18px;overflow:hidden;background:#12365c;display:grid;place-items:center;box-shadow:0 12px 32px #163f6d18}.kiosk-video{display:none;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.kiosk-video.visible{display:block}.kiosk-camera-placeholder{color:#d8e8f8;display:flex;align-items:center;flex-direction:column;gap:9px;padding:18px}.face-frame{width:104px;height:130px;border:2px solid #8ec6ff;border-radius:48% 48% 43% 43%;display:grid;place-items:center;color:#8ec6ff;font-size:48px}.kiosk-camera-placeholder b{font-size:13px}.kiosk-camera-placeholder small{font-size:11px;color:#b8cee4}.camera-button{width:min(100%,420px);height:48px;border:0;border-radius:11px;background:#1762ad;color:white;font-weight:700;font-size:14px;box-shadow:0 7px 18px #1762ad2b}.secondary-camera{background:#e8f1fb;color:#215b94;border:1px solid #cbdced;box-shadow:none}.kiosk-error{color:#a72d26;background:#fff0ef;border-radius:8px;padding:10px;font-size:12px}.kiosk-actions{width:min(100%,420px);display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px auto 0}.attendance-button{min-height:62px;border:0;border-radius:12px;color:#fff;font-size:17px;font-weight:900;letter-spacing:1px;box-shadow:0 7px 18px #163f6d20}.entry-button{background:linear-gradient(145deg,#2478c9,#14569b)}.exit-button{background:linear-gradient(145deg,#194c7d,#10365d)}.attendance-button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}.kiosk-model-status{font-size:11px;color:#7890a9;margin:10px 0}.kiosk-result{width:min(100%,420px);margin:14px auto 0;padding:13px 15px;border-radius:10px;font-size:13px;font-weight:700;line-height:1.45}.kiosk-result.success{background:#e9f7ef;color:#17683e;border:1px solid #bce5cb}.kiosk-result.error{background:#fff0ef;color:#a72d26;border:1px solid #f1c9c5}.kiosk-result.info{background:#eaf3fd;color:#245b91;border:1px solid #c9def2}.kiosk-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.kiosk-notice{width:min(100%,420px);margin:18px auto 0;padding:13px 15px;display:flex;gap:10px;text-align:left;border:1px solid #dce8f5;background:#f5f9fe;border-radius:10px;color:#6a8099}.kiosk-notice span{font-size:17px;color:#3578b8}.kiosk-notice p{margin:0;font-size:11px;line-height:1.5}.kiosk-footer{text-align:center;padding:15px;color:#8ba0b7;font-size:10px}@media(max-width:480px){.kiosk-header{min-height:72px}.kiosk-main{margin-top:28px}.kiosk-camera{width:min(100%,300px);height:390px}.kiosk-date{font-size:12px}.attendance-button{min-height:58px;font-size:15px}}
 
 .face-status{width:min(100%,320px);margin:0 auto 12px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;font-weight:700;min-height:24px;color:#71869e}.face-status-dot{width:9px;height:9px;border-radius:50%;background:#a6b5c5;box-shadow:0 0 0 4px #a6b5c522}.face-found{color:#167246}.face-found .face-status-dot{background:#22a365;box-shadow:0 0 0 4px #22a36522}.kiosk-camera{width:min(100%,300px);height:440px}@media(max-width:480px){.kiosk-camera{width:min(100%,290px);height:410px}}
+
+/* Kiosco a pantalla completa */
+html,body,#fichaje-root{width:100%;height:100%;min-height:100%;overflow:hidden}
+body{background:#071d34}
+.kiosk-page{height:100dvh;min-height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:#071d34;color:#fff;overflow:hidden}
+.kiosk-header{position:relative;z-index:3;width:100%;min-height:86px;padding:8px 16px;background:#f7fbff;border:0;gap:10px}
+.kiosk-brand{gap:10px}.kiosk-logo{width:42px;height:42px;flex:0 0 42px}
+.kiosk-header-right{display:flex;align-items:center;gap:12px;margin-left:auto}
+.kiosk-clock-block{text-align:right}.kiosk-clock{font-size:clamp(25px,5vw,38px);line-height:1;font-weight:800;margin:0;color:#153f6b;letter-spacing:0}
+.kiosk-date{font-size:10px;margin:5px 0 0;color:#71869e}
+.kiosk-gear{width:38px;height:38px;flex:0 0 38px;border:1px solid #cbdced;border-radius:50%;background:#eaf3fd;color:#174e8c;font-size:21px;display:grid;place-items:center}
+.kiosk-main{width:100%;max-width:none;height:calc(100dvh - 86px);min-height:0;margin:0;display:flex;flex-direction:column;gap:0;text-align:center;flex:1}
+.kiosk-camera{position:relative;width:100%;height:auto;min-height:0;max-width:none;flex:1;margin:0;border:0;border-radius:0;background:#071d34;box-shadow:none;display:block;overflow:hidden}
+.kiosk-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.kiosk-camera-placeholder{position:absolute;inset:0;justify-content:center}
+.kiosk-camera-overlay{position:absolute;top:16px;left:12px;right:12px;pointer-events:none;text-shadow:0 2px 8px #000}
+.kiosk-camera-title{font-size:clamp(13px,3vw,19px);font-weight:900;letter-spacing:2px;color:#fff}
+.face-status{color:#e8f3ff;text-shadow:0 1px 4px #000;margin:8px auto 0}
+.face-found{color:#a8f2c9}.face-waiting{color:#e8f3ff}
+.kiosk-bottom{position:relative;z-index:2;background:#f7fbff;padding:12px 14px max(14px,env(safe-area-inset-bottom))}
+.kiosk-actions{width:100%;max-width:760px;margin:0 auto;gap:12px}
+.attendance-button{min-height:66px;border-radius:13px;font-size:clamp(16px,4vw,20px)}
+.kiosk-model-status{margin:8px 0 0}.kiosk-result{margin:9px auto 0;width:min(100%,760px)}
+.kiosk-footer,.kiosk-eyebrow,.kiosk-subtitle,.kiosk-notice{display:none}
+.kiosk-error{margin:0;border-radius:0}
+.install-button{font-size:10px;padding:8px}
+.kiosk-modal-backdrop{position:fixed;z-index:20;inset:0;background:#06182dcc;display:grid;place-items:center;padding:16px}
+.kiosk-access-modal,.kiosk-enrollment-modal{position:relative;width:min(100%,440px);max-height:calc(100dvh - 32px);overflow:auto;background:#fff;color:#193b60;border-radius:18px;padding:24px;box-shadow:0 20px 70px #0006}
+.kiosk-modal-close{position:absolute;right:12px;top:10px;width:34px;height:34px;border:0;border-radius:50%;background:#edf4fb;color:#174e8c;font-size:25px}
+.kiosk-modal-symbol{width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:#eaf3fd;color:#174e8c;font-size:25px}
+.kiosk-access-modal h2{font-size:21px;margin:16px 0 6px;color:#174e8c}
+.kiosk-access-modal>p{font-size:13px;color:#71869e;margin:0 0 18px}
+.kiosk-access-modal form{display:flex;flex-direction:column;gap:8px}
+.kiosk-access-modal label{font-size:12px;font-weight:700;margin-top:5px}
+.kiosk-access-modal input{height:45px;border:1px solid #cbdced;border-radius:9px;padding:0 12px;font-size:15px;color:#193b60;background:#fff}
+.kiosk-admin-submit,.kiosk-enrollment-done{height:46px;border:0;border-radius:10px;background:#1762ad;color:#fff;font-weight:800;margin-top:10px}
+.kiosk-admin-submit:disabled{opacity:.6}.kiosk-admin-error{margin:4px 0;color:#a72d26;font-size:12px}
+.kiosk-enrollment-backdrop{z-index:22}.kiosk-enrollment-modal{width:min(100%,760px);padding:18px}
+.kiosk-enrollment-head{display:flex;justify-content:space-between;align-items:center;position:relative;padding:0 42px 14px 0;border-bottom:1px solid #dce8f5;margin-bottom:14px}
+.kiosk-enrollment-head b,.kiosk-enrollment-head span{display:block}.kiosk-enrollment-head b{font-size:15px}.kiosk-enrollment-head span{font-size:10px;letter-spacing:1px;color:#71869e;margin-top:3px}
+.kiosk-enrollment-head .kiosk-modal-close{top:0;right:0}.kiosk-enrollment-done{width:100%;margin-top:14px}
+@media(max-width:480px){
+ .kiosk-header{min-height:78px;padding:7px 10px}.kiosk-main{height:calc(100dvh - 78px)}
+ .kiosk-logo{width:36px;height:36px;flex-basis:36px}
+ .kiosk-brand b{font-size:12px}.kiosk-brand span{font-size:8px;letter-spacing:.8px}
+ .kiosk-header-right{gap:7px}.kiosk-clock{font-size:26px}.kiosk-date{font-size:9px}
+ .kiosk-gear{width:34px;height:34px;flex-basis:34px}
+ .kiosk-bottom{padding:10px 10px max(12px,env(safe-area-inset-bottom))}
+ .attendance-button{min-height:58px;font-size:15px}.kiosk-access-modal{padding:22px 18px}
+}
