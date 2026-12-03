@@ -30,6 +30,7 @@ function FichajeApp() {
   const streamRef = useRef(null);
   const busyRef = useRef(false);
   const scanBusyRef = useRef(false);
+  const selectedKindRef = useRef(null);
   const faceDescriptorRef = useRef(null);
   const [faceDetected, setFaceDetected] = useState(false);
   const [time, setTime] = useState(new Date());
@@ -38,6 +39,7 @@ function FichajeApp() {
   const [faceApi, setFaceApi] = useState(null);
   const [modelsReady, setModelsReady] = useState(false);
   const [working, setWorking] = useState(false);
+  const [selectedKind, setSelectedKind] = useState("");
   const [message, setMessage] = useState({ type: "", text: "" });
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installed, setInstalled] = useState(false);
@@ -106,8 +108,13 @@ function FichajeApp() {
       try {
         const faces = await faceApi.detectAllFaces(videoRef.current, new faceApi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptors();
         if (!active) return;
-        if (faces.length === 1) { faceDescriptorRef.current = { descriptor: Array.from(faces[0].descriptor), at: Date.now() }; setFaceDetected(true); }
-        else { faceDescriptorRef.current = null; setFaceDetected(false); }
+        if (faces.length === 1) {
+          const detected = { descriptor: Array.from(faces[0].descriptor), at: Date.now() };
+          faceDescriptorRef.current = detected;
+          setFaceDetected(true);
+          const kind = selectedKindRef.current;
+          if (kind && !busyRef.current) await record(kind, detected);
+        } else { faceDescriptorRef.current = null; setFaceDetected(false); }
       } catch { faceDescriptorRef.current = null; setFaceDetected(false); }
       finally { scanBusyRef.current = false; }
     };
@@ -166,14 +173,22 @@ function FichajeApp() {
     setInstallPrompt(null);
   }
 
-  async function record(kind) {
+  function chooseAttendance(kind) {
+    if (busyRef.current || selectedKindRef.current || !camera || !modelsReady) return;
+    selectedKindRef.current = kind;
+    setSelectedKind(kind);
+    setMessage({ type: "info", text: "Ahora mirá de frente a la cámara. El fichaje se registrará automáticamente al reconocer tu rostro." });
+    speakStatus("Acercate a la cámara para verificar tu rostro.");
+  }
+
+  async function record(kind, detectedDescriptor = null) {
     if (busyRef.current || !camera || !modelsReady || !faceApi || !videoRef.current) return;
     busyRef.current = true;
     setWorking(true);
     setMessage({ type: "info", text: "Verificando el rostro. Mirá de frente a la cámara…" });
     try {
-      let descriptor = faceDescriptorRef.current;
-      if (!descriptor || Date.now() - descriptor.at > 1200) {
+      let descriptor = detectedDescriptor || faceDescriptorRef.current;
+      if (!descriptor || Date.now() - descriptor.at > 1800) {
         const detections = await faceApi.detectAllFaces(videoRef.current, new faceApi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptors();
         if (detections.length === 0) throw new Error("No detectamos un rostro. Acercate un poco y probá otra vez.");
         if (detections.length !== 1) throw new Error("Debe aparecer una sola persona frente a la cámara.");
@@ -207,6 +222,8 @@ function FichajeApp() {
       speakStatus(duplicate ? "Este fichaje ya está registrado para el turno." : retry ? "No se pudo verificar el rostro. Intente de nuevo." : "No se pudo completar el fichaje.");
     } finally {
       busyRef.current = false;
+      selectedKindRef.current = null;
+      setSelectedKind("");
       setWorking(false);
     }
   }
@@ -236,8 +253,8 @@ function FichajeApp() {
       {cameraError && <p className="kiosk-error" role="alert">{cameraError}</p>}
       <div className="kiosk-bottom">
         <div className="kiosk-actions">
-          <button className="attendance-button entry-button" disabled={!camera || !modelsReady || working} onClick={() => record("entry")}>{working ? "Verificando…" : "ENTRADA"}</button>
-          <button className="attendance-button exit-button" disabled={!camera || !modelsReady || working} onClick={() => record("exit")}>{working ? "Verificando…" : "SALIDA"}</button>
+          <button className="attendance-button entry-button" disabled={!camera || !modelsReady || working || !!selectedKind} onClick={() => chooseAttendance("entry")}>{working ? "Verificando…" : selectedKind === "entry" ? "MIRÁ A LA CÁMARA…" : "ENTRADA"}</button>
+          <button className="attendance-button exit-button" disabled={!camera || !modelsReady || working || !!selectedKind} onClick={() => chooseAttendance("exit")}>{working ? "Verificando…" : selectedKind === "exit" ? "MIRÁ A LA CÁMARA…" : "SALIDA"}</button>
         </div>
         {!modelsReady && <p className="kiosk-model-status">Preparando reconocimiento facial…</p>}
         {message.text && <><div className={"kiosk-result " + message.type} role="status" aria-live="polite">{message.text}</div><div className="kiosk-sr-only">{message.text}</div></>}
